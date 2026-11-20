@@ -146,7 +146,10 @@ __attribute__((noinline)) static double cosNotMerged(double x) { return cos(x); 
 // Each new bead of the walk is compared with the beads placed so far. In long walks, these are kept in a
 // spatial grid (see BeadGrid.h) and the new bead is compared only with the beads near it, with the same
 // test (beads farther away cannot clash), so the walk is the same as when comparing with all beads.
-static const uint MIN_WALK_FOR_GRID = 32;
+// Going through all placed beads in order is faster for walks of up to about 250 beads (setting up the
+// grid and finding the cells costs more than it saves); for longer walks the grid is much faster, e.g.
+// 2.6 times with chromosomes of 1000 beads and 5 times with 2000 beads.
+static const uint MIN_WALK_FOR_GRID = 256;
 
 CoordinateMatrix createSelfAvoidingWalk(const vector<double> &radii, const CoordinateVector &origin, ENG& eng, uint maxIter) {
   assert(radii.size() > 0);
