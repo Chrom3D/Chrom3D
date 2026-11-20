@@ -3,6 +3,8 @@
 #include <assert.h>
 #include <typeinfo>
 #include <stdexcept>
+#include <set>
+#include <functional>
 
 
 using namespace std;
@@ -13,6 +15,7 @@ Model::Model(string modelName, uint seed /*=1234*/) {
   randEngine.seed(seed);
   centerBead.setCoordinates(0,0,0);
   hasNucleus=false;
+  beadIdsUnique=false;
 
 }
 vector<Chromosome>::iterator Model::begin() {
@@ -237,14 +240,77 @@ double Model::getLossScore(ConstraintType ctype) {
 
 
 
+// getPartialLossScore and calculateScorePerConstraint go through the constraints of the beads
+// startPos..endPos of a chromosome (the beads of a move) and need to know, for each constraint, whether
+// both of its beads are in the move. Earlier versions looked up constraints[bead ID] for every bead and
+// searched the beads of the move for each constraint's beads by ID (comparing strings), which took most
+// of the run time. The functions below give the same constraints, in the same order, and the same
+// answers, faster:
+// - constraintsOfBead uses constraintLists, which points to constraints[bead ID] of every bead. The
+//   vectors in the map stay where they are (elements of a std::map do not move), also when constraints
+//   are added or switched on and off, so the pointers only need to be made again when chromosomes or
+//   beads are added.
+// - bothBeadsInMove checks whether the constraint's second bead lies in memory between the first and the
+//   last bead of the move. (Its first bead is always in the move: a constraint is stored under the ID of
+//   its first bead.) That is the same as searching by ID when every bead ID is unique and differs from
+//   that of centerBead ("NA"). If not, or if chr is not one of the model's chromosomes, the beads are
+//   searched by ID as before.
+
+// Index of chr in the model if the faster way can be used for a move of chr, otherwise -1.
+int Model::moveChromosomeIndex(Chromosome &chr) {
+  std::less<const Chromosome*> before;
+  if(chromosomes.empty() or before(&chr, &chromosomes.front()) or before(&chromosomes.back(), &chr)) {
+    return -1;
+  }
+  int c = &chr - &chromosomes.front();
+  if(constraintLists.size() != chromosomes.size() or constraintLists[c].size() != chr.size()) {
+    // Make constraintLists (again). This adds an empty vector to constraints for each bead without
+    // constraints, as constraints[bead ID] did before; empty vectors add nothing to any score.
+    constraintLists.clear();
+    set<string> ids;
+    ids.insert(centerBead.getID());
+    beadIdsUnique = true;
+    for(vector<Chromosome>::iterator chriter = chromosomes.begin(); chriter != chromosomes.end(); chriter++) {
+      vector<vector<Constraint>*> lists;
+      for(BeadIterator beaditer = chriter->begin(); beaditer != chriter->end(); beaditer++) {
+        lists.push_back(&constraints[beaditer->getID()]);
+        if(not ids.insert(beaditer->getID()).second) {
+          beadIdsUnique = false;
+        }
+      }
+      constraintLists.push_back(lists);
+    }
+  }
+  return beadIdsUnique ? c : -1;
+}
+
+// The constraints of bead pos of chr. chrIndex is the result of moveChromosomeIndex(chr).
+vector<Constraint>& Model::constraintsOfBead(Chromosome &chr, int chrIndex, uint pos) {
+  if(chrIndex < 0) {
+    return constraints[chr[pos].getID()];
+  }
+  return *constraintLists[chrIndex][pos];
+}
+
+// Are both beads of constraint c (a constraint of a bead in the move) among the beads startPos..endPos
+// of chr? chrIndex is the result of moveChromosomeIndex(chr).
+bool Model::bothBeadsInMove(Constraint &c, Chromosome &chr, int chrIndex, uint startPos, uint endPos) {
+  if(chrIndex < 0) {
+    return (find(chr.begin()+startPos, chr.begin()+endPos+1, *(c.bead1)) != chr.begin()+endPos+1) and (find(chr.begin()+startPos, chr.begin()+endPos+1, *(c.bead2)) != chr.begin()+endPos+1);
+  }
+  std::less<const Bead*> before;
+  return not before(c.bead2, &chr[startPos]) and not before(&chr[endPos], c.bead2);
+}
+
 double Model::getPartialLossScore(Chromosome &chr, uint startPos, uint endPos) {
-  BeadIterator it;
   vector<Constraint>::iterator it2;
   double res = 0;
-  for(it = chr.begin() + startPos; it != chr.begin() + endPos+1; it++) {
-    for(it2 = constraints[it->getID()].begin(); it2 != constraints[it->getID()].end(); it2++) {
+  int chrIndex = moveChromosomeIndex(chr);
+  for(uint pos = startPos; pos != endPos+1; pos++) {
+    vector<Constraint> &beadConstraints = constraintsOfBead(chr, chrIndex, pos);
+    for(it2 = beadConstraints.begin(); it2 != beadConstraints.end(); it2++) {
       // Within a local evaluation of the loss score, any pair of beads with interactions between them (inside the move), will be counted twice. Therefore, we need to divide (by 2) the loss-score of each constraint belonging to such  pairs. (Note that e.g. Nucleus constraints will never be down-weighted like this, since the centerBead is never inside the local move, and that is the intended behavior, since there is only one of those):
-      if ((find(chr.begin()+startPos, chr.begin()+endPos+1, *(it2->bead1)) != chr.begin()+endPos+1) and (find(chr.begin()+startPos, chr.begin()+endPos+1, *(it2->bead2)) != chr.begin()+endPos+1) ) {
+      if (bothBeadsInMove(*it2, chr, chrIndex, startPos, endPos)) {
 	res += it2->eval() / 2;
       }
       else {
@@ -916,12 +982,13 @@ void Model::addCenterConstraints(double springConstant /*=1*/) {
 std::vector<double> Model::calculateScorePerConstraint(Chromosome& chr, uint startPos, uint endPos){
   
   std::vector<double> myScore(C_T_COUNT,0.0);
-  
-  BeadIterator it;
+
   vector<Constraint>::iterator it2;
-  for(it = chr.begin() + startPos; it != chr.begin() + endPos+1; it++) {
-    for(it2 = constraints[it->getID()].begin(); it2 != constraints[it->getID()].end(); it2++) {
-      if ((find(chr.begin()+startPos, chr.begin()+endPos+1, *(it2->bead1)) != chr.begin()+endPos+1) and (find(chr.begin()+startPos, chr.begin()+endPos+1, *(it2->bead2)) != chr.begin()+endPos+1) ) {
+  int chrIndex = moveChromosomeIndex(chr);
+  for(uint pos = startPos; pos != endPos+1; pos++) {
+    vector<Constraint> &beadConstraints = constraintsOfBead(chr, chrIndex, pos);
+    for(it2 = beadConstraints.begin(); it2 != beadConstraints.end(); it2++) {
+      if (bothBeadsInMove(*it2, chr, chrIndex, startPos, endPos)) {
         myScore[it2->getConstraintTypeID()] += it2->eval()/2;
       }
       else {

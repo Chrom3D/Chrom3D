@@ -95,6 +95,14 @@ class Model {
   void updateBeadMap();
   void addConstraint(Constraint);
   std::vector<double> calculateScorePerConstraint(Chromosome&, uint, uint);
+
+  // For getPartialLossScore and calculateScorePerConstraint (see Model.cpp): constraintLists[c][i] points
+  // to constraints[ID of bead i of chromosome c], so that the map is not searched by bead ID at every step.
+  std::vector<std::vector<std::vector<Constraint>*> > constraintLists;
+  bool beadIdsUnique;
+  int moveChromosomeIndex(Chromosome&);
+  std::vector<Constraint>& constraintsOfBead(Chromosome&, int, uint);
+  bool bothBeadsInMove(Constraint&, Chromosome&, int, uint, uint);
   Bead centerBead;
   bool interactionSpecifiedSymmetricly(std::vector<std::pair<std::string,std::string> > &interactionVector);
   bool interactionWeightsSpecifiedSymmetricly(std::map<idPair,double> &interactionWithWeight);
