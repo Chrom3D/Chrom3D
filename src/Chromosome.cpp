@@ -116,7 +116,6 @@ CoordinateMatrix Chromosome::armRotate(uint pos, double theta, bool goRight) {
   assert( (pos >= 1) && (pos < this->size()-1) );
   assert( (theta >= 0) && (theta <= 2*util::PI) );
   
-  CoordinateVector beadPos = this->getBeadCoordinates(pos);
   CoordinateMatrix mat;
   CoordinateVector point1;
   CoordinateVector point2;
