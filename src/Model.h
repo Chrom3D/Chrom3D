@@ -50,6 +50,7 @@ class Model {
   void removeAllRandomizers();
   double getPartialLossScore(Chromosome&, uint, uint);
   Move proposeMove(uint maxAttempts=1);
+  bool tryProposeMove(std::unique_ptr<Move>&, uint maxAttempts=1);
   ENG randEngine;
 
   Move accept(Move& mov); 

@@ -346,7 +346,10 @@ void Model::removeAllRandomizers() {
 }
 
 
-Move Model::proposeMove(uint maxAttempts/*=10000*/) {
+// Proposes a move without clashes and puts it in result. Returns false if none was found in maxAttempts
+// attempts. (proposeMove throws util::MoveException then. That was used at every step, but throwing
+// takes much longer than proposing a move, and many proposed moves clash.)
+bool Model::tryProposeMove(std::unique_ptr<Move> &result, uint maxAttempts/*=1*/) {
   assert(this->randomizers.size() > 0);
   uint iRand = weightedSamplePos(randomizerWeights, randEngine);
   uint iChr = util::unif_int(0, chromosomes.size()-1, randEngine);
@@ -355,12 +358,20 @@ Move Model::proposeMove(uint maxAttempts/*=10000*/) {
     if(mov.mat.size1()!=0) {
       mov.validate();
       if (not isClashing(mov)) {
-        return mov;
+        result.reset(new Move(std::move(mov)));
+        return true;
       }
     }
   }
-  throw util::MoveException();
+  return false;
+}
 
+Move Model::proposeMove(uint maxAttempts/*=1*/) {
+  std::unique_ptr<Move> mov;
+  if(not tryProposeMove(mov, maxAttempts)) {
+    throw util::MoveException();
+  }
+  return *mov;
 }
 
 
