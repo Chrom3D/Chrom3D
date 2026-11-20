@@ -16,6 +16,9 @@ Model::Model(string modelName, uint seed /*=1234*/) {
   centerBead.setCoordinates(0,0,0);
   hasNucleus=false;
   beadIdsUnique=false;
+  gridValid=false;
+  gridUsable=false;
+  gridMaxRadius=0;
 
 }
 vector<Chromosome>::iterator Model::begin() {
@@ -43,9 +46,19 @@ void Model::updateBeadMap() {
 void Model::addChromosome(Chromosome chr) {
   assert ( find(chromosomes.begin(), chromosomes.end(), chr) == chromosomes.end() ); // Chromosomes must be unique
   // Assert that all Bead IDS ARE UNIQUE HERE AND NOT FOUND ON ANY CHR HERE
-  chromosomes.push_back(chr);  
+  chromosomes.push_back(chr);
   this->updateBeadMap();
+  gridValid = false;
   //hasUpdatedHashMap = false;
+}
+
+// Index of chr in the model, or -1 if chr is not one of the model's chromosomes.
+int Model::chromosomeIndex(Chromosome &chr) {
+  std::less<const Chromosome*> before;
+  if(chromosomes.empty() or before(&chr, &chromosomes.front()) or before(&chromosomes.back(), &chr)) {
+    return -1;
+  }
+  return &chr - &chromosomes.front();
 }
 
 void Model::addConstraint(Constraint constraint) {
@@ -258,11 +271,10 @@ double Model::getLossScore(ConstraintType ctype) {
 
 // Index of chr in the model if the faster way can be used for a move of chr, otherwise -1.
 int Model::moveChromosomeIndex(Chromosome &chr) {
-  std::less<const Chromosome*> before;
-  if(chromosomes.empty() or before(&chr, &chromosomes.front()) or before(&chromosomes.back(), &chr)) {
+  int c = chromosomeIndex(chr);
+  if(c < 0) {
     return -1;
   }
-  int c = &chr - &chromosomes.front();
   if(constraintLists.size() != chromosomes.size() or constraintLists[c].size() != chr.size()) {
     // Make constraintLists (again). This adds an empty vector to constraints for each bead without
     // constraints, as constraints[bead ID] did before; empty vectors add nothing to any score.
@@ -352,9 +364,97 @@ Move Model::proposeMove(uint maxAttempts/*=10000*/) {
 }
 
 
-bool Model::isClashing(Move &mov, bool onlyIntra /*=false*/) { //
+// isClashing: does the move make a bead clash with another bead? A moved bead is compared with the beads
+// of its chromosome outside the move ("intrachromosomal") and, unless onlyIntra, with all beads of the
+// other chromosomes ("interchromosomal", with the other bead's radius reduced by 1e-8). Earlier versions
+// compared each moved bead with all these beads (isClashingAllBeads, still used when the grid cannot be
+// used). Now the grid (see BeadGrid.h) gives the beads near each moved bead, and only those are compared,
+// in the same way. Beads that are not near cannot clash, so the answer is the same.
+//
+// The grid is made from the coordinates of the beads when it is first needed and then follows the moves
+// accepted with Model::accept. It is made again after chromosomes are added or bead sizes are rescaled.
+// Coordinates of the model's beads must not be changed in other ways while the model is used.
+void Model::updateGrid() {
+  gridValid = true;
+  double maxRadius = 0;
+  uint nBeads = 0;
+  set<string> names;
+  bool namesUnique = true;
+  vector<Chromosome>::iterator chriter;
+  BeadIterator beaditer;
+  for(chriter = chromosomes.begin(); chriter != chromosomes.end(); chriter++) {
+    if(not names.insert(chriter->getName()).second) {
+      namesUnique = false;
+    }
+    for(beaditer = chriter->begin(); beaditer != chriter->end(); beaditer++) {
+      maxRadius = max(maxRadius, fabs(beaditer->getRadius())); // (a NaN radius is left out: such a bead can never clash)
+      nBeads++;
+    }
+  }
+  // The interchromosomal test skips the chromosomes with the same name as the moved one; with unique names
+  // that is just the moved chromosome. An infinite radius would clash with everything.
+  gridUsable = namesUnique and std::isfinite(maxRadius);
+  if(not gridUsable) {
+    return;
+  }
+  gridMaxRadius = maxRadius;
+  // Cell size: the largest distance at which two beads can clash.
+  grid.reset(2*maxRadius + 0.00000001, nBeads);
+  chromosomeOffsets.clear();
+  for(uint c=0; c!=chromosomes.size(); c++) {
+    chromosomeOffsets.push_back(grid.beads.size());
+    for(uint pos=0; pos!=chromosomes[c].size(); pos++) {
+      Bead &b = chromosomes[c][pos];
+      grid.addBead(b.getX(), b.getY(), b.getZ(), b.getRadius(), c, pos);
+    }
+  }
+}
 
-  vector<Chromosome>::iterator chriter;  
+bool Model::isClashing(Move &mov, bool onlyIntra /*=false*/) {
+  if(not gridValid) {
+    updateGrid();
+  }
+  const int c = chromosomeIndex(mov.chr);
+  if(c < 0 or not gridUsable) {
+    return isClashingAllBeads(mov, onlyIntra);
+  }
+  const vector<BeadGrid::Entry> &beads = grid.beads;
+  const uint start = mov.start;
+  const uint stop = mov.stop;
+  uint movSize = (mov.stop-mov.start)+1;
+  for(uint i=0; i!=movSize; i++) {
+    const double moveX=mov.mat(i,0);
+    const double moveY=mov.mat(i,1);
+    const double moveZ=mov.mat(i,2);
+    const double moveRadius=mov.chr[mov.start+i].getRadius();
+    if(not (std::isfinite(moveX) and std::isfinite(moveY) and std::isfinite(moveZ) and std::isfinite(moveRadius))) {
+      continue; // can never clash: every comparison in util::coordClash is false
+    }
+    // Two beads can only clash when they are closer than the sum of their radii:
+    double dist = fabs(moveRadius) + gridMaxRadius + 0.00000001;
+    bool clash = grid.forEachCandidate(moveX, moveY, moveZ, dist, [&](int g) {
+      const BeadGrid::Entry &b = beads[g];
+      if(b.chromosome == c) {
+        if(b.pos >= start and b.pos <= stop) {
+          return false; // a bead of the move itself
+        }
+        return util::coordClash(b.x, b.y, b.z, moveX, moveY, moveZ, b.radius, moveRadius); // intrachromosomal
+      }
+      if(onlyIntra) {
+        return false;
+      }
+      return util::coordClash(b.x, b.y, b.z, moveX, moveY, moveZ, b.radius-0.00000001, moveRadius); // interchromosomal
+    });
+    if(clash) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool Model::isClashingAllBeads(Move &mov, bool onlyIntra) {
+
+  vector<Chromosome>::iterator chriter;
   BeadIterator beaditer;
 
   uint movSize = (mov.stop-mov.start)+1;
@@ -446,6 +546,7 @@ Move Model::accept(Move &mov) { // Accepts the coordinates of mov, returns the c
   
   uint movSize = (mov.stop-mov.start)+1;
   CoordinateMatrix oldMat(movSize,3);
+  const int c = (gridValid and gridUsable) ? chromosomeIndex(mov.chr) : -1; // the grid follows the move
   for(uint i=0; i!=movSize; i++) {
     // Store old coordinates:
     oldMat(i,0) = mov.chr[mov.start+i].getX();
@@ -453,6 +554,9 @@ Move Model::accept(Move &mov) { // Accepts the coordinates of mov, returns the c
     oldMat(i,2) = mov.chr[mov.start+i].getZ();
     // Set new coordinates:
     mov.chr[mov.start+i].setCoordinates(mov.mat(i,0), mov.mat(i,1), mov.mat(i,2));
+    if(c >= 0) {
+      grid.moveBead(chromosomeOffsets[c] + mov.start + i, mov.mat(i,0), mov.mat(i,1), mov.mat(i,2));
+    }
   }
   oldStructure.mat = oldMat;
   
@@ -1029,6 +1133,7 @@ void Model::rescaleBeadSizes(double occupancyFactor) {
   vector<Chromosome>::iterator chriter;
   BeadIterator beaditer;
   double genomeLength = this->getTotalGenomeLength();
+  gridValid = false; // the radii change
   for(chriter = chromosomes.begin(); chriter != chromosomes.end(); chriter++) {
     for(beaditer=chriter->begin(); beaditer!=chriter->end(); beaditer++) {
       double newRadius = pow((occupancyFactor * (beaditer->getBpSpan()) / (genomeLength)),1/3.0) * (this->nucleusRadius);

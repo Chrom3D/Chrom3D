@@ -7,6 +7,7 @@
 #include "Constraint.h"
 #include "Randomizer.h"
 #include "Util.h"
+#include "BeadGrid.h"
 
 #include <algorithm>
 #include <string>
@@ -103,6 +104,17 @@ class Model {
   int moveChromosomeIndex(Chromosome&);
   std::vector<Constraint>& constraintsOfBead(Chromosome&, int, uint);
   bool bothBeadsInMove(Constraint&, Chromosome&, int, uint, uint);
+  int chromosomeIndex(Chromosome&);
+
+  // For isClashing (see Model.cpp): all beads in a spatial grid. grid.beads holds the beads of chromosome
+  // c from index chromosomeOffsets[c] on.
+  BeadGrid grid;
+  bool gridValid;   // false: the grid has to be made (again) before it is used
+  bool gridUsable;  // false: isClashing compares with all beads (isClashingAllBeads)
+  double gridMaxRadius;
+  std::vector<uint> chromosomeOffsets;
+  void updateGrid();
+  bool isClashingAllBeads(Move&, bool onlyIntra);
   Bead centerBead;
   bool interactionSpecifiedSymmetricly(std::vector<std::pair<std::string,std::string> > &interactionVector);
   bool interactionWeightsSpecifiedSymmetricly(std::map<idPair,double> &interactionWithWeight);

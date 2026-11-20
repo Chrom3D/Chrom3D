@@ -117,13 +117,6 @@ int unif_int(uint min, uint max, ENG &eng) {
   }
 }
 
-bool coordClash(double x1, double y1, double z1, double x2, double y2, double z2, double radius1, double radius2) {
-  /*cout.precision(16);
-  cout << "Is " <<  (pow(x1-x2,2) + pow(y1-y2,2) + pow(z1-z2,2)) << " < " << pow(radius1+radius2,2) << endl;
-  cout << ((pow(x1-x2,2) + pow(y1-y2,2) + pow(z1-z2,2)) < pow(radius1+radius2,2))  << endl;*/
-  return (square(x1-x2) + square(y1-y2) + square(z1-z2)) < square(radius1+radius2)-PRECISIONCONST;
-}
-
 bool coordClash(CoordinateVector vec1, CoordinateVector vec2, double radius1, double radius2) {
   return coordClash(vec1(0), vec1(1), vec1(2), vec2(0), vec2(1), vec2(2), radius1,radius2); 
 }
