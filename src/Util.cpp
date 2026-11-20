@@ -155,15 +155,11 @@ CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector o
   CoordinateMatrix newCoords(radii.size(), 3); newCoords(0,0) = origin(0);   newCoords(0,1) = origin(1); newCoords(0,2) = origin(2);
   uint j;
 
-  double maxRadius = 0;
-  for(uint i=0; i!=radii.size(); i++) {
-    maxRadius = max(maxRadius, fabs(radii[i])); // (a NaN radius is left out: such a bead can never clash)
-  }
-  // (An infinite radius would clash with everything, so the grid is not used then.)
-  const bool useGrid = radii.size() >= MIN_WALK_FOR_GRID and std::isfinite(maxRadius);
+  // Two beads can only clash when they are closer than the sum of their radii. (The grid cannot be used
+  // with an infinite radius: reset returns false.)
   static BeadGrid grid; // kept from call to call to reuse its memory
+  const bool useGrid = radii.size() >= MIN_WALK_FOR_GRID and grid.reset(radii, 0);
   if(useGrid) {
-    grid.reset(2*maxRadius + 0.00000001, radii.size());
     grid.addBead(origin(0), origin(1), origin(2), radii[0], 0, 0);
   }
 
@@ -202,9 +198,8 @@ CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector o
       if(useGrid) {
         if(std::isfinite(x) and std::isfinite(y) and std::isfinite(z) and std::isfinite(radii[i])) { // (otherwise it can never clash)
           const double radius = radii[i];
-          const vector<BeadGrid::Entry> &placed = grid.beads;
-          clash = grid.forEachCandidate(x, y, z, fabs(radius) + maxRadius, [&](int g) {
-            return coordClash(x, y, z, placed[g].x, placed[g].y, placed[g].z, radius, placed[g].radius);
+          clash = grid.forEachCandidate(x, y, z, radius, [&](const BeadGrid::Entry &b) {
+            return coordClash(x, y, z, b.x, b.y, b.z, radius, b.radius);
           });
         }
       }

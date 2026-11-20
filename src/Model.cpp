@@ -18,7 +18,6 @@ Model::Model(string modelName, uint seed /*=1234*/) {
   beadIdsUnique=false;
   gridValid=false;
   gridUsable=false;
-  gridMaxRadius=0;
 
 }
 vector<Chromosome>::iterator Model::begin() {
@@ -387,8 +386,7 @@ Move Model::proposeMove(uint maxAttempts/*=1*/) {
 // Coordinates of the model's beads must not be changed in other ways while the model is used.
 void Model::updateGrid() {
   gridValid = true;
-  double maxRadius = 0;
-  uint nBeads = 0;
+  vector<double> radii;
   set<string> names;
   bool namesUnique = true;
   vector<Chromosome>::iterator chriter;
@@ -398,22 +396,20 @@ void Model::updateGrid() {
       namesUnique = false;
     }
     for(beaditer = chriter->begin(); beaditer != chriter->end(); beaditer++) {
-      maxRadius = max(maxRadius, fabs(beaditer->getRadius())); // (a NaN radius is left out: such a bead can never clash)
-      nBeads++;
+      radii.push_back(beaditer->getRadius());
     }
   }
   // The interchromosomal test skips the chromosomes with the same name as the moved one; with unique names
-  // that is just the moved chromosome. An infinite radius would clash with everything.
-  gridUsable = namesUnique and std::isfinite(maxRadius);
+  // that is just the moved chromosome. Two beads can only clash when they are closer than the sum of their
+  // radii, plus 1e-8 (the interchromosomal test reduces a radius by that). The grid cannot be used with an
+  // infinite radius (reset returns false).
+  gridUsable = namesUnique and grid.reset(radii, 0.00000001);
   if(not gridUsable) {
     return;
   }
-  gridMaxRadius = maxRadius;
-  // Cell size: the largest distance at which two beads can clash.
-  grid.reset(2*maxRadius + 0.00000001, nBeads);
   chromosomeOffsets.clear();
   for(uint c=0; c!=chromosomes.size(); c++) {
-    chromosomeOffsets.push_back(grid.beads.size());
+    chromosomeOffsets.push_back(grid.numberOfBeads());
     for(uint pos=0; pos!=chromosomes[c].size(); pos++) {
       Bead &b = chromosomes[c][pos];
       grid.addBead(b.getX(), b.getY(), b.getZ(), b.getRadius(), c, pos);
@@ -429,7 +425,6 @@ bool Model::isClashing(Move &mov, bool onlyIntra /*=false*/) {
   if(c < 0 or not gridUsable) {
     return isClashingAllBeads(mov, onlyIntra);
   }
-  const vector<BeadGrid::Entry> &beads = grid.beads;
   const uint start = mov.start;
   const uint stop = mov.stop;
   uint movSize = (mov.stop-mov.start)+1;
@@ -441,10 +436,7 @@ bool Model::isClashing(Move &mov, bool onlyIntra /*=false*/) {
     if(not (std::isfinite(moveX) and std::isfinite(moveY) and std::isfinite(moveZ) and std::isfinite(moveRadius))) {
       continue; // can never clash: every comparison in util::coordClash is false
     }
-    // Two beads can only clash when they are closer than the sum of their radii:
-    double dist = fabs(moveRadius) + gridMaxRadius + 0.00000001;
-    bool clash = grid.forEachCandidate(moveX, moveY, moveZ, dist, [&](int g) {
-      const BeadGrid::Entry &b = beads[g];
+    bool clash = grid.forEachCandidate(moveX, moveY, moveZ, moveRadius, [&](const BeadGrid::Entry &b) {
       if(b.chromosome == c) {
         if(b.pos >= start and b.pos <= stop) {
           return false; // a bead of the move itself
