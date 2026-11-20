@@ -1,4 +1,5 @@
 #include "Util.h"
+#include "BeadGrid.h"
 
 using namespace std;
 namespace util {
@@ -142,13 +143,30 @@ __attribute__((noinline)) static double sinNotMerged(double x) { return sin(x); 
 __attribute__((noinline)) static double cosNotMerged(double x) { return cos(x); }
 #endif
 
+// Each new bead of the walk is compared with the beads placed so far. In long walks, these are kept in a
+// spatial grid (see BeadGrid.h) and the new bead is compared only with the beads near it, with the same
+// test (beads farther away cannot clash), so the walk is the same as when comparing with all beads.
+static const uint MIN_WALK_FOR_GRID = 32;
+
 CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector origin, ENG& eng, uint maxIter) {
   assert(radii.size() > 0);
   double prevRadius=radii[0];
   CoordinateVector prevCoords = origin;
   CoordinateMatrix newCoords(radii.size(), 3); newCoords(0,0) = origin(0);   newCoords(0,1) = origin(1); newCoords(0,2) = origin(2);
   uint j;
-  
+
+  double maxRadius = 0;
+  for(uint i=0; i!=radii.size(); i++) {
+    maxRadius = max(maxRadius, fabs(radii[i])); // (a NaN radius is left out: such a bead can never clash)
+  }
+  // (An infinite radius would clash with everything, so the grid is not used then.)
+  const bool useGrid = radii.size() >= MIN_WALK_FOR_GRID and std::isfinite(maxRadius);
+  static BeadGrid grid; // kept from call to call to reuse its memory
+  if(useGrid) {
+    grid.reset(2*maxRadius + 0.00000001, radii.size());
+    grid.addBead(origin(0), origin(1), origin(2), radii[0], 0, 0);
+  }
+
   for(uint i=1; i!=radii.size(); i++) {
     double R = radii[i] + prevRadius;
     assert(R != 0);
@@ -169,18 +187,33 @@ CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector o
       double sinTheta = sin(theta);
       double cosTheta = cos(theta);
 #endif
-      x = sqrt(square(R) - square(z)) * cosTheta; // OBS: Speed up by doing sqrt only once??
-      y = sqrt(square(R) - square(z)) * sinTheta; // Archimedes method (see http://tinyurl.com/nquq2d9)
+      double rho = sqrt(square(R) - square(z)); // (computed once; the same value both times as before)
+      x = rho * cosTheta;
+      y = rho * sinTheta; // Archimedes method (see http://tinyurl.com/nquq2d9)
 
       x += prevCoords(0);
       y += prevCoords(1);
       z += prevCoords(2);
 
-      CoordinateVector proposedCoords(3); proposedCoords(0) = x; proposedCoords(1) = y; proposedCoords(2) = z;
-
       cout.precision(15);
 
-      if(not coordClash(proposedCoords, newCoords, i, radii[i], radii)) { // compare with the i beads placed so far
+      // Compare with the i beads placed so far:
+      bool clash = false;
+      if(useGrid) {
+        if(std::isfinite(x) and std::isfinite(y) and std::isfinite(z) and std::isfinite(radii[i])) { // (otherwise it can never clash)
+          const double radius = radii[i];
+          const vector<BeadGrid::Entry> &placed = grid.beads;
+          clash = grid.forEachCandidate(x, y, z, fabs(radius) + maxRadius, [&](int g) {
+            return coordClash(x, y, z, placed[g].x, placed[g].y, placed[g].z, radius, placed[g].radius);
+          });
+        }
+      }
+      else {
+        for(uint k=0; k!=i and not clash; k++) {
+          clash = coordClash(x, y, z, newCoords(k,0), newCoords(k,1), newCoords(k,2), radii[i], radii[k]);
+        }
+      }
+      if(not clash) {
 	       break;
       }
     }
@@ -195,7 +228,10 @@ CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector o
     prevRadius = radii[i];
     newCoords(i,0) = x;
     newCoords(i,1) = y;
-    newCoords(i,2) = z;    
+    newCoords(i,2) = z;
+    if(useGrid) {
+      grid.addBead(x, y, z, radii[i], 0, i);
+    }
   }
   return newCoords;
 }

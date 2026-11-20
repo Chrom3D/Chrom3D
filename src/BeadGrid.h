@@ -63,8 +63,10 @@ class BeadGrid {
   }
 
   // Calls f(g) for every bead g closer than dist to (x, y, z) in each coordinate (and possibly other
-  // beads, some more than once), until f returns true. Returns whether f returned true.
+  // beads, some more than once), until f returns true. Returns whether f returned true. Gives no beads if
+  // x, y, z or dist is not finite (the callers check that first: such a bead can never clash).
   template<typename F> bool forEachCandidate(double x, double y, double z, double dist, F f) const {
+    if(not (std::isfinite(x) and std::isfinite(y) and std::isfinite(z) and std::isfinite(dist))) return false;
     int64_t lo[3], hi[3];
     double c[3] = {x, y, z};
     for(int k=0; k!=3; k++) {
