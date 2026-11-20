@@ -653,6 +653,7 @@ void Model::readGtrack(string filename, bool scaleBeadSizes/*=false*/, double nu
   vector<string> centerIds;
   vector<string> radialIds;
   vector<pair<string,string> > interactionIds;
+  set<pair<string,string> > interactionIdSet; // the same pairs as in interactionIds, to find them fast
   vector<pair<string,string> > interactionDistanceIds;
   vector<pair<string,string> > interactionLowerDistanceIds;
   vector<pair<string,string> > interactionUpperDistanceIds;
@@ -762,7 +763,7 @@ void Model::readGtrack(string filename, bool scaleBeadSizes/*=false*/, double nu
             throw std::logic_error(error_line + "Same beadId found in the edge column, please check the edge column of the above line");
           }
  
-          if(find(interactionIds.begin(), interactionIds.end(), idPair1) == interactionIds.end())  {
+          if(interactionIdSet.insert(idPair1).second)  { // (not in interactionIds yet)
             interactionIds.push_back(idPair1); // idPair2 should not be added here, since addConstraint will add both pairs automatically
           }
         }
@@ -779,7 +780,7 @@ void Model::readGtrack(string filename, bool scaleBeadSizes/*=false*/, double nu
          
           if(edgeInfoAll.find(".") == 0){//No weighting on edges: treat like ordinary interaction
             
-            if(find(interactionIds.begin(), interactionIds.end(), idPair1) == interactionIds.end())  {
+            if(interactionIdSet.insert(idPair1).second)  { // (not in interactionIds yet)
               interactionIds.push_back(idPair1); // idPair2 should not be added here, since addConstraint will add both pairs automatically
             }
           }
@@ -833,6 +834,7 @@ void Model::readGtrack(string filename, bool scaleBeadSizes/*=false*/, double nu
                 throw std::logic_error(error_line + "Weight should be above 0");
               }
 	      interactionIds.push_back(idPair1);
+	      interactionIdSet.insert(idPair1);
 	      weightInfo[idPair1] = edgeInfoDetail[0];	      
 	    }
 	    else {
@@ -1152,25 +1154,22 @@ double Model::getNuclearOccupancy() {
 }
 
 
+// Is every interaction given exactly twice (in either direction)? Each pair is counted in a map, instead
+// of counting each pair in the whole vector as before (which took most of the time to read large GTrack files).
 bool Model::interactionSpecifiedSymmetricly(std::vector<std::pair<std::string,std::string> > &interactionVector) {
-  std::vector<std::pair<std::string,std::string> > tmpVec;
-  string left,right;
+  std::map<std::pair<std::string,std::string>, int> counts;
   for(std::vector<std::pair<std::string,std::string> >::iterator it = interactionVector.begin(); it != interactionVector.end(); it++) {
     if(it->first < it->second) {
-      tmpVec.push_back(*it);     
+      counts[*it]++;
     }
     else {
-      left = it->first;
-      right = it->second;
-      tmpVec.push_back(make_pair(right,left));
+      counts[make_pair(it->second, it->first)]++;
     }
   }
-  int num_interactions;
-  for(std::vector<std::pair<std::string,std::string> >::iterator it = tmpVec.begin(); it != tmpVec.end(); it++) {    
-      num_interactions = std::count(tmpVec.begin(), tmpVec.end(), *it);
-      if (num_interactions != 2) {
-	return false;
-      }
+  for(std::map<std::pair<std::string,std::string>, int>::iterator it = counts.begin(); it != counts.end(); it++) {
+    if (it->second != 2) {
+      return false;
+    }
   }
   return true;
 }
