@@ -155,6 +155,4 @@ bool operator!=(const Chromosome& chr1, const Chromosome& chr2) {
   return !(chr1 == chr2);
 }
 
-Bead& Chromosome::operator[](const uint idx) {
-  return beadList[idx];
-}
+

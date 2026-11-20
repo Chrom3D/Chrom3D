@@ -43,23 +43,6 @@ void Bead::setRadius(double newRadius) {
   this->radius = newRadius;
 }
 
-double Bead::getX() {
-  return this->x;
-}
-
-double Bead::getY() {
-  return this->y;
-}
-
-double Bead::getZ() {
-  return this->z;
-}
-
-
-double Bead::getRadius() {
-  return this->radius;
-}
-
 uint Bead::getBpSpan() {
   return(this->end - this->start);
 }
@@ -83,10 +66,6 @@ void Bead::setColor(float red, float green, float blue) {
 ostream& operator<<(ostream& os, const Bead& b) {
   os << b.id;
   return os;
-}
-
-double operator-(const Bead& b1, const Bead& b2) {
-  return sqrt(util::square(b1.x-b2.x) + util::square(b1.y-b2.y) + util::square(b1.z-b2.z));
 }
 
 bool operator<(const Bead& b1, const Bead& b2) {

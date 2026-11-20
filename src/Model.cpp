@@ -304,24 +304,27 @@ vector<Constraint>& Model::constraintsOfBead(Chromosome &chr, int chrIndex, uint
 }
 
 // Are both beads of constraint c (a constraint of a bead in the move) among the beads startPos..endPos
-// of chr? chrIndex is the result of moveChromosomeIndex(chr).
-bool Model::bothBeadsInMove(Constraint &c, Chromosome &chr, int chrIndex, uint startPos, uint endPos) {
+// of chr? chrIndex is the result of moveChromosomeIndex(chr), first and last are &chr[startPos] and
+// &chr[endPos].
+bool Model::bothBeadsInMove(Constraint &c, Chromosome &chr, int chrIndex, uint startPos, uint endPos, const Bead *first, const Bead *last) {
   if(chrIndex < 0) {
     return (find(chr.begin()+startPos, chr.begin()+endPos+1, *(c.bead1)) != chr.begin()+endPos+1) and (find(chr.begin()+startPos, chr.begin()+endPos+1, *(c.bead2)) != chr.begin()+endPos+1);
   }
   std::less<const Bead*> before;
-  return not before(c.bead2, &chr[startPos]) and not before(&chr[endPos], c.bead2);
+  return not before(c.bead2, first) and not before(last, c.bead2);
 }
 
 double Model::getPartialLossScore(Chromosome &chr, uint startPos, uint endPos) {
   vector<Constraint>::iterator it2;
   double res = 0;
   int chrIndex = moveChromosomeIndex(chr);
+  const Bead *first = &chr[startPos];
+  const Bead *last = &chr[endPos];
   for(uint pos = startPos; pos != endPos+1; pos++) {
     vector<Constraint> &beadConstraints = constraintsOfBead(chr, chrIndex, pos);
     for(it2 = beadConstraints.begin(); it2 != beadConstraints.end(); it2++) {
       // Within a local evaluation of the loss score, any pair of beads with interactions between them (inside the move), will be counted twice. Therefore, we need to divide (by 2) the loss-score of each constraint belonging to such  pairs. (Note that e.g. Nucleus constraints will never be down-weighted like this, since the centerBead is never inside the local move, and that is the intended behavior, since there is only one of those):
-      if (bothBeadsInMove(*it2, chr, chrIndex, startPos, endPos)) {
+      if (bothBeadsInMove(*it2, chr, chrIndex, startPos, endPos, first, last)) {
 	res += it2->eval() / 2;
       }
       else {
@@ -1096,10 +1099,12 @@ std::vector<double> Model::calculateScorePerConstraint(Chromosome& chr, uint sta
 
   vector<Constraint>::iterator it2;
   int chrIndex = moveChromosomeIndex(chr);
+  const Bead *first = &chr[startPos];
+  const Bead *last = &chr[endPos];
   for(uint pos = startPos; pos != endPos+1; pos++) {
     vector<Constraint> &beadConstraints = constraintsOfBead(chr, chrIndex, pos);
     for(it2 = beadConstraints.begin(); it2 != beadConstraints.end(); it2++) {
-      if (bothBeadsInMove(*it2, chr, chrIndex, startPos, endPos)) {
+      if (bothBeadsInMove(*it2, chr, chrIndex, startPos, endPos, first, last)) {
         myScore[it2->getConstraintTypeID()] += it2->eval()/2;
       }
       else {

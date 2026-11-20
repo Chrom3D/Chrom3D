@@ -104,7 +104,7 @@ class Model {
   bool beadIdsUnique;
   int moveChromosomeIndex(Chromosome&);
   std::vector<Constraint>& constraintsOfBead(Chromosome&, int, uint);
-  bool bothBeadsInMove(Constraint&, Chromosome&, int, uint, uint);
+  bool bothBeadsInMove(Constraint&, Chromosome&, int, uint, uint, const Bead*, const Bead*);
   int chromosomeIndex(Chromosome&);
 
   // For isClashing (see Model.cpp): all beads in a spatial grid, which numbers the beads of chromosome
