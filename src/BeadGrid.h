@@ -40,7 +40,8 @@ class BeadGrid {
   // with radii r1 and r2 are taken to be able to clash when they are closer than |r1| + |r2| + extra.
   // Returns false if a radius is infinite (such a bead clashes with all others; the grid cannot be used).
   bool reset(const std::vector<double> &radii, double extra) {
-    std::vector<double> sizes; // the finite |radius| values (a NaN radius can never clash)
+    std::vector<double> &sizes = sizesBuffer; // the finite |radius| values (a NaN radius can never clash)
+    sizes.clear();
     for(std::size_t g=0; g!=radii.size(); g++) {
       if(std::isinf(radii[g])) return false;
       if(not std::isnan(radii[g])) sizes.push_back(std::fabs(radii[g]));
@@ -166,6 +167,7 @@ class BeadGrid {
   double extraDistance;
   std::size_t mask;
   std::vector<std::vector<Entry> > buckets;
+  std::vector<double> sizesBuffer; // (kept to reuse its memory)
   std::vector<Entry> large; // the large beads
   std::vector<bool> isLarge;
   std::vector<Entry> info;  // each bead as it was added (its radius, chromosome and position)

@@ -120,7 +120,7 @@ class Model {
   bool interactionWeightsSpecifiedSymmetricly(std::map<idPair,double> &interactionWithWeight);
 
 };
-uint weightedSamplePos(std::vector<double>, ENG&);
+uint weightedSamplePos(const std::vector<double>&, ENG&);
 
 
 #endif

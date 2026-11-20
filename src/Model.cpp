@@ -531,12 +531,14 @@ bool Model::detectClash(){
   return false; 
 }
 
-uint weightedSamplePos(std::vector<double> weights, ENG &eng) {  
-  std::vector<double> cumSumWeights(0, weights.size());
-  double weightSum = accumulate(weights.begin(), weights.end(), 0);
-  partial_sum(weights.begin(), weights.end(), weights.begin());
+// (weights is no longer copied at every call: the cumulative sums go to a vector that is kept.)
+uint weightedSamplePos(const std::vector<double> &weights, ENG &eng) {  
+  static std::vector<double> cumSumWeights;
+  double weightSum = accumulate(weights.begin(), weights.end(), 0); // (adds up as int, as before)
+  cumSumWeights.resize(weights.size());
+  partial_sum(weights.begin(), weights.end(), cumSumWeights.begin());
   double rnd = util::unif_real(0.0,weightSum, eng);
-  uint pos = std::lower_bound(weights.begin(), weights.end(), rnd) - weights.begin();
+  uint pos = std::lower_bound(cumSumWeights.begin(), cumSumWeights.end(), rnd) - cumSumWeights.begin();
   return pos;
 }
 
@@ -561,7 +563,7 @@ Move Model::accept(Move &mov) { // Accepts the coordinates of mov, returns the c
       grid.moveBead(chromosomeOffsets[c] + mov.start + i, mov.mat(i,0), mov.mat(i,1), mov.mat(i,2));
     }
   }
-  oldStructure.mat = oldMat;
+  oldStructure.mat = std::move(oldMat);
   
   return oldStructure;
 }
@@ -1040,7 +1042,7 @@ void Model::resetAllChromosomes(uint maxAttempts /*=1000*/) { //, bool updateCla
       CoordinateMatrix mat = util::createSelfAvoidingWalk(radii, origin, randEngine);
       
       if(mat.size1()!=0){
-        mov.mat = mat;
+        mov.mat = std::move(mat);
         mov.validate();
         if (not isClashing(mov)) {
 	  //cerr << "# " << chriter->getName() << " done!" << endl;

@@ -22,12 +22,12 @@ static double norm_2(const CoordinateVector &vec) {
   return sqrt(t);
 }
 
-double euclideanDistance(CoordinateVector vec1, CoordinateVector vec2) {
+double euclideanDistance(const CoordinateVector &vec1, const CoordinateVector &vec2) {
   return norm_2(vec1-vec2);
 }
 
 
-CoordinateMatrix repeatVector(CoordinateVector vec, uint n) {  
+CoordinateMatrix repeatVector(const CoordinateVector &vec, uint n) {  
   CoordinateMatrix mat(n, vec.size());
   for (uint i = 0; i < n; i++) {
     mat(i,0) = vec(0);
@@ -37,12 +37,12 @@ CoordinateMatrix repeatVector(CoordinateVector vec, uint n) {
   return mat;
 }
 
-CoordinateVector normalizeVector(CoordinateVector vec) {
+CoordinateVector normalizeVector(const CoordinateVector &vec) {
   return vec / norm_2(vec);
 }
 
 
-CoordinateMatrix rotatePointsAroundArbitraryAxis(double theta, CoordinateVector startPoint, CoordinateVector endPoint, CoordinateMatrix mat) {
+CoordinateMatrix rotatePointsAroundArbitraryAxis(double theta, const CoordinateVector &startPoint, const CoordinateVector &endPoint, const CoordinateMatrix &mat) {
   CoordinateVector rU = normalizeVector(startPoint-endPoint); // Normalized rotation vector
 
   double S;
@@ -53,18 +53,18 @@ CoordinateMatrix rotatePointsAroundArbitraryAxis(double theta, CoordinateVector 
   double uy = rU(1);
   double uz = rU(2); 
 
-  CoordinateMatrix rotMat(3,3);
+  double rotMat[3][3];
   
   // In each entry the first product and the addition are done with mulAdd, see the top of this file:
-  rotMat(0,0) = mulAdd(t*ux, ux, C);       // t*ux*ux + C
-  rotMat(1,0) = mulAdd(t*ux, uy, S*uz);    // t*ux*uy + S*uz
-  rotMat(2,0) = mulAdd(t*ux, uz, -(S*uy)); // t*ux*uz - S*uy
-  rotMat(0,1) = mulAdd(t*ux, uy, -(S*uz)); // t*ux*uy - S*uz
-  rotMat(1,1) = mulAdd(t*uy, uy, C);       // t*uy*uy + C
-  rotMat(2,1) = mulAdd(t*uy, uz, S*ux);    // t*uy*uz + S*ux
-  rotMat(0,2) = mulAdd(t*ux, uz, S*uy);    // t*ux*uz + S*uy
-  rotMat(1,2) = mulAdd(t*uy, uz, -(S*ux)); // t*uy*uz - S*ux
-  rotMat(2,2) = mulAdd(t*uz, uz, C);       // t*uz*uz + C
+  rotMat[0][0] = mulAdd(t*ux, ux, C);       // t*ux*ux + C
+  rotMat[1][0] = mulAdd(t*ux, uy, S*uz);    // t*ux*uy + S*uz
+  rotMat[2][0] = mulAdd(t*ux, uz, -(S*uy)); // t*ux*uz - S*uy
+  rotMat[0][1] = mulAdd(t*ux, uy, -(S*uz)); // t*ux*uy - S*uz
+  rotMat[1][1] = mulAdd(t*uy, uy, C);       // t*uy*uy + C
+  rotMat[2][1] = mulAdd(t*uy, uz, S*ux);    // t*uy*uz + S*ux
+  rotMat[0][2] = mulAdd(t*ux, uz, S*uy);    // t*ux*uz + S*uy
+  rotMat[1][2] = mulAdd(t*uy, uz, -(S*ux)); // t*uy*uz - S*ux
+  rotMat[2][2] = mulAdd(t*uz, uz, C);       // t*uz*uz + C
 
 
   // Same calculation as the earlier ublas version, trans(prod(rotMat, trans(mat - startPoint))) + startPoint,
@@ -74,7 +74,7 @@ CoordinateMatrix rotatePointsAroundArbitraryAxis(double theta, CoordinateVector 
     for(uint i=0; i!=3; i++) {
       double rotated = 0; // row j of the rotated matrix at origo
       for(uint k=0; k!=3; k++) {
-        rotated = mulAdd(rotMat(i,k), mat(j,k) - startPoint(k), rotated); // rotated += rotMat(i,k) * (mat(j,k) - startPoint(k))
+        rotated = mulAdd(rotMat[i][k], mat(j,k) - startPoint(k), rotated); // rotated += rotMat(i,k) * (mat(j,k) - startPoint(k))
       }
       res(j,i) = rotated + startPoint(i); // rotated matrix transformed back to original coordinate system
     }
@@ -118,14 +118,14 @@ int unif_int(uint min, uint max, ENG &eng) {
   }
 }
 
-bool coordClash(CoordinateVector vec1, CoordinateVector vec2, double radius1, double radius2) {
+bool coordClash(const CoordinateVector &vec1, const CoordinateVector &vec2, double radius1, double radius2) {
   return coordClash(vec1(0), vec1(1), vec1(2), vec2(0), vec2(1), vec2(2), radius1,radius2); 
 }
   
   
 // Does the bead at vec clash with any of the first nRows beads in mat? (Replaces passing a
 // ublas::project of the first rows.)
-bool coordClash(CoordinateVector vec, const CoordinateMatrix &mat, uint nRows, double radius, const vector<double> &radii) {
+bool coordClash(const CoordinateVector &vec, const CoordinateMatrix &mat, uint nRows, double radius, const vector<double> &radii) {
   for(uint i=0; i!=nRows; i++) {
 
     if(coordClash(vec(0), vec(1), vec(2), mat(i,0), mat(i,1), mat(i,2), radius, radii[i])) {
@@ -148,7 +148,7 @@ __attribute__((noinline)) static double cosNotMerged(double x) { return cos(x); 
 // test (beads farther away cannot clash), so the walk is the same as when comparing with all beads.
 static const uint MIN_WALK_FOR_GRID = 32;
 
-CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector origin, ENG& eng, uint maxIter) {
+CoordinateMatrix createSelfAvoidingWalk(const vector<double> &radii, const CoordinateVector &origin, ENG& eng, uint maxIter) {
   assert(radii.size() > 0);
   double prevRadius=radii[0];
   CoordinateVector prevCoords = origin;
