@@ -20,6 +20,7 @@
 
 #include <exception>
 #include <stdexcept>
+#include <limits>
 
 #include "Coordinates.h"
 
@@ -84,12 +85,78 @@ namespace util {
   std::map<std::string, std::string> makeMap(std::vector<std::string>, std::vector<std::string>);
   std::string errorLine(uint line_counter, std::string filename);
 
-  // Converts a whole string to a number, e.g. parseNumber<double>("0.2"). Like boost::lexical_cast
-  // (which it replaces), a string that is not entirely a number, such as "1,0.5", is an error.
+  // The functions in parse_detail read numbers in the same way as boost::lexical_cast (as in boost 1.92),
+  // which earlier versions used; see parseNumber below.
+  namespace parse_detail {
+    // Are the n characters at s the same as word (lower-case letters), ignoring case?
+    inline bool equalsIgnoringCase(const char *s, const char *word, std::size_t n) {
+      for(std::size_t i=0; i!=n; i++) {
+        if(s[i] != word[i] and s[i] != word[i] - 'a' + 'A') return false;
+      }
+      return true;
+    }
+
+    // "inf", "infinity", "nan" or "nan(...)", in any case and with an optional sign.
+    template<typename T> bool readInfNan(const std::string &s, T &value) {
+      const char *begin = s.data();
+      const char *end = begin + s.size();
+      if(begin == end) return false;
+      const bool minus = (*begin == '-');
+      if(minus or *begin == '+') begin++;
+      if(end - begin < 3) return false;
+      if(equalsIgnoringCase(begin, "nan", 3)) {
+        begin += 3;
+        if(begin != end and (end - begin < 2 or *begin != '(' or *(end-1) != ')')) return false;
+        value = minus ? std::copysign(std::numeric_limits<T>::quiet_NaN(), T(-1)) : std::numeric_limits<T>::quiet_NaN();
+        return true;
+      }
+      if((end - begin == 3 and equalsIgnoringCase(begin, "inf", 3)) or (end - begin == 8 and equalsIgnoringCase(begin, "infinity", 8))) {
+        value = minus ? -std::numeric_limits<T>::infinity() : std::numeric_limits<T>::infinity();
+        return true;
+      }
+      return false;
+    }
+
+    // A floating-point number: read with the C++ stream from the first to the last character (no spaces
+    // skipped), except inf and nan (see above), and not if the string ends in 'e', 'E', '+' or '-'
+    // (such as "1e" or "1.0e-", which some libraries accept).
+    template<typename T> bool readFloat(const std::string &s, T &value) {
+      if(readInfNan(s, value)) return true;
+      std::istringstream iss(s);
+      iss.unsetf(std::ios::skipws);
+      if(not (iss >> value) or iss.get() != std::char_traits<char>::eof()) return false;
+      const char last = s[s.size()-1];
+      return not (last == 'e' or last == 'E' or last == '+' or last == '-');
+    }
+
+    inline bool read(const std::string &s, double &value) { return readFloat(s, value); }
+    inline bool read(const std::string &s, float &value) { return readFloat(s, value); }
+
+    // An int: an optional sign and decimal digits (nothing else), within the range of int.
+    inline bool read(const std::string &s, int &value) {
+      std::size_t i = 0;
+      const bool minus = (i != s.size() and s[i] == '-');
+      if(i != s.size() and (s[i] == '-' or s[i] == '+')) i++;
+      if(i == s.size()) return false;
+      const unsigned long long limit = (unsigned long long)(std::numeric_limits<int>::max()) + (minus ? 1 : 0);
+      unsigned long long magnitude = 0;
+      for(; i != s.size(); i++) {
+        if(s[i] < '0' or s[i] > '9') return false;
+        magnitude = magnitude * 10 + (unsigned long long)(s[i] - '0');
+        if(magnitude > limit) return false;
+      }
+      value = minus ? int(-(long long)magnitude) : int(magnitude);
+      return true;
+    }
+  }
+
+  // Converts a whole string to a number (double, float or int), e.g. parseNumber<double>("0.2"). It
+  // accepts the same strings, and gives the same values, as boost::lexical_cast, which it replaces: the
+  // whole string must be the number, without spaces before or after it, so e.g. "1,0.5" and " 0.5" are
+  // errors; "inf" and "nan" are accepted for double and float. Throws std::invalid_argument otherwise.
   template<typename T> T parseNumber(const std::string &s) {
-    std::istringstream iss(s);
     T value;
-    if(!(iss >> value) or !(iss >> std::ws).eof()) {
+    if(not parse_detail::read(s, value)) {
       throw std::invalid_argument("Could not read '" + s + "' as a number");
     }
     return value;
