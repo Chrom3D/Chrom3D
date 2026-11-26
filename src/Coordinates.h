@@ -22,7 +22,7 @@ class CoordinateVector {
 
 class CoordinateMatrix {
  public:
-  CoordinateMatrix(std::size_t rows=0, std::size_t cols=0) : nRows(rows), nCols(cols), values(rows*cols, 0.0) {}
+  explicit CoordinateMatrix(std::size_t rows=0, std::size_t cols=0) : nRows(rows), nCols(cols), values(rows*cols, 0.0) {}
   double& operator()(std::size_t i, std::size_t j) { return values[i*nCols + j]; }
   double operator()(std::size_t i, std::size_t j) const { return values[i*nCols + j]; }
   std::size_t size1() const { return nRows; }
