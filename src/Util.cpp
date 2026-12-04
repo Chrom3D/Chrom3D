@@ -165,6 +165,13 @@ CoordinateMatrix createSelfAvoidingWalk(const vector<double> &radii, const Coord
   if(useGrid) {
     grid.addBead(origin(0), origin(1), origin(2), radii[0], 0, 0);
   }
+  // The beads placed so far are also kept in three separate arrays of x, y and z, so that without the grid
+  // the compiler can compare a new bead with several of them at once (see below). (Filled in with the grid
+  // too, which costs little: leaving them out then made a whole-genome run about 3% slower, for no clear
+  // reason.)
+  static vector<double> placedX, placedY, placedZ; // kept from call to call to reuse their memory
+  placedX.resize(radii.size()); placedY.resize(radii.size()); placedZ.resize(radii.size());
+  placedX[0] = origin(0); placedY[0] = origin(1); placedZ[0] = origin(2);
 
   for(uint i=1; i!=radii.size(); i++) {
     double R = radii[i] + prevRadius;
@@ -207,8 +214,20 @@ CoordinateMatrix createSelfAvoidingWalk(const vector<double> &radii, const Coord
         }
       }
       else {
-        for(uint k=0; k!=i and not clash; k++) {
-          clash = coordClash(x, y, z, newCoords(k,0), newCoords(k,1), newCoords(k,2), radii[i], radii[k]);
+        // The newest beads first, since a new bead most often clashes with the beads placed just before
+        // it. They are compared in blocks of 8, each block in full, so that the comparisons in a block can
+        // run side by side. Whether any bead clashes does not depend on the order of the comparisons.
+        const double radius = radii[i];
+        const double *px = placedX.data(), *py = placedY.data(), *pz = placedZ.data(), *pr = radii.data();
+        uint k = i;
+        while(k != 0 and not clash) {
+          const uint first = k >= 8 ? k - 8 : 0;
+          bool any = false;
+          for(uint m = first; m != k; m++) {
+            any |= coordClash(x, y, z, px[m], py[m], pz[m], radius, pr[m]);
+          }
+          clash = any;
+          k = first;
         }
       }
       if(not clash) {
@@ -227,6 +246,7 @@ CoordinateMatrix createSelfAvoidingWalk(const vector<double> &radii, const Coord
     newCoords(i,0) = x;
     newCoords(i,1) = y;
     newCoords(i,2) = z;
+    placedX[i] = x; placedY[i] = y; placedZ[i] = z;
     if(useGrid) {
       grid.addBead(x, y, z, radii[i], 0, i);
     }
