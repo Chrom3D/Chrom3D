@@ -224,8 +224,9 @@ public:
 private:
 	/**
 	 * Prevent accidental copying
+	 * (Chrom3D: declared as MultiArg, not MultiArg<T>, which C++20 does not allow for a constructor)
 	 */
-	MultiArg<T>(const MultiArg<T>& rhs);
+	MultiArg(const MultiArg<T>& rhs);
 	MultiArg<T>& operator=(const MultiArg<T>& rhs);
 
 };
