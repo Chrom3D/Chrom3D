@@ -1,4 +1,19 @@
+# Build output
+/Chrom3D
+*.o
+build/
+cmake-build*/
+
+# Program output
 *.cmm
+
+# IDE / editor
+.idea/
+.vscode/
 *~
 \#*
-Chrom3D
+.\#*
+*.swp
+
+# OS
+.DS_Store
