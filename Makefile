@@ -7,6 +7,14 @@ SOURCES=$(SRCPATH)/Util.cpp $(SRCPATH)/Bead.cpp $(SRCPATH)/Chromosome.cpp $(SRCP
 # Other options can be given in CXXFLAGS (default: -O3), e.g.: make CXXFLAGS="-O2 -Wall"
 CXXFLAGS = -O3
 
+# Compiler warnings
+WARNFLAGS = -Wall -Wextra -Wpedantic
+# -Wnull-dereference needs GCC 7.1 or newer (an unknown -W option is an error on older compilers),
+# so it is added only if the compiler knows it:
+ifeq ($(shell echo 'int main() {}' | $(CXX) -Wnull-dereference -x c++ -fsyntax-only - >/dev/null 2>&1 && echo yes),yes)
+WARNFLAGS += -Wnull-dereference
+endif
+
 # The C++ standard to compile as: the newest one the compiler supports, so that older compilers
 # (which do not know e.g. -std=c++17) can build it too. The code is C++11, and every standard gives
 # the same results. A standard is used only if the bundled TCLAP headers compile with it without
@@ -28,7 +36,7 @@ REQUIRED_FLAGS = $(CXXSTD) -ffp-contract=off
 all: Chrom3D
 
 Chrom3D: $(SOURCES) $(wildcard $(SRCPATH)/*.h) Makefile
-	$(CXX) $(REQUIRED_FLAGS) $(CXXFLAGS) -I $(TCLAPINCLUDE) $(SOURCES) -o Chrom3D
+	$(CXX) $(REQUIRED_FLAGS) $(WARNFLAGS) $(CXXFLAGS) -isystem $(TCLAPINCLUDE) $(SOURCES) -o Chrom3D
 
 clean:
 	rm -f Chrom3D
