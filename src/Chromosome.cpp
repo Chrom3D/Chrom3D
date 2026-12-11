@@ -66,7 +66,12 @@ CoordinateMatrix Chromosome::getBeadCoordinates(uint startPos, uint endPos) {
 }
 
 CoordinateVector Chromosome::getBeadCoordinates(uint pos) {
-  return this->getBeadCoordinates(pos, pos).row(0);
+  assert(pos < beadList.size());
+  CoordinateVector vec(3);
+  vec(0) = beadList[pos].getX();
+  vec(1) = beadList[pos].getY();
+  vec(2) = beadList[pos].getZ();
+  return vec;
 }
 
 CoordinateMatrix Chromosome::getBeadCoordinates() {
@@ -111,7 +116,6 @@ CoordinateMatrix Chromosome::armRotate(uint pos, double theta, bool goRight) {
   assert( (pos >= 1) && (pos < this->size()-1) );
   assert( (theta >= 0) && (theta <= 2*util::PI) );
   
-  CoordinateVector beadPos = this->getBeadCoordinates(pos);
   CoordinateMatrix mat;
   CoordinateVector point1;
   CoordinateVector point2;
@@ -129,8 +133,16 @@ CoordinateMatrix Chromosome::armRotate(uint pos, double theta, bool goRight) {
   return rotated;
 }
 
-CoordinateMatrix Chromosome::translate(CoordinateVector translation) {
-  return this->getBeadCoordinates() + util::repeatVector(translation,this->size());
+// The coordinates of all beads moved by translation. (The same sums as getBeadCoordinates() +
+// util::repeatVector(translation, size()), without making the two matrices.)
+CoordinateMatrix Chromosome::translate(const CoordinateVector &translation) {
+  CoordinateMatrix mat(beadList.size(), 3);
+  for(uint i=0; i!=beadList.size(); i++) {
+    mat(i,0) = beadList[i].getX() + translation(0);
+    mat(i,1) = beadList[i].getY() + translation(1);
+    mat(i,2) = beadList[i].getZ() + translation(2);
+  }
+  return mat;
 }
 
 
@@ -142,6 +154,4 @@ bool operator!=(const Chromosome& chr1, const Chromosome& chr2) {
   return !(chr1 == chr2);
 }
 
-Bead& Chromosome::operator[](const uint idx) {
-  return beadList[idx];
-}
+

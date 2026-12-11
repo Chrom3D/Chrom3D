@@ -26,14 +26,14 @@ class Chromosome {
   CoordinateMatrix crankshaft(uint, uint, double);
   CoordinateMatrix rotation(uint, uint, double);
   CoordinateMatrix armRotate(uint, double, bool);
-  CoordinateMatrix translate(CoordinateVector);
+  CoordinateMatrix translate(const CoordinateVector&);
   CoordinateMatrix getBeadCoordinates(uint, uint);
   CoordinateVector getBeadCoordinates(uint);
   CoordinateMatrix getBeadCoordinates();
   BeadIterator begin();
   BeadIterator end();
 
-  Bead& operator[](const uint idx);
+  Bead& operator[](const uint idx) { return beadList[idx]; } // (in the header so that it can be inlined)
 
   friend bool operator==(const Chromosome&, const Chromosome&);
   friend bool operator!=(const Chromosome&, const Chromosome&);
