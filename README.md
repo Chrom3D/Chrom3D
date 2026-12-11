@@ -10,23 +10,9 @@ Chrom3D is tested on MacOS & Linux. If you try to install it under Windows, plea
 
 
 ## Dependencies:
-Chrom3D is dependent on the **boost library** (>=1.54). If you do not have it,  you can install it using (e.g. on Ubuntu):
+Chrom3D only needs a C++ compiler that supports C++11 (for example g++ 4.8.1 or newer, or clang++ 3.3 or newer). It no longer depends on the boost library.
 
-`sudo apt-get install libboost-dev`
-
-Otherwise, go to http://www.boost.org/users/download/
-
-If you have boost installed, but still have installation problems when running `make`, find the boost directory using following command:
-
-`whereis boost`
-
-Then add the boost path to the Makefile:
-```
-all:
-    g++ -I [insert path from 'whereis boost' here] -I $(TCLAPINCLUDE) $(SRCPATH)/Util.cpp $(SRCPATH)/Bead.cpp $(SRCPATH)/Chromosome.cpp $(SRCPATH)/Randomizer.cpp $(SRCPATH)/Constraint.cpp $(SRCPATH)/Model.cpp $(SRCPATH)/MCMC.cpp $(SRCPATH)/Chrom3D.cpp -o Chrom3D
-```
-
-Then, `make` should work.
+On MacOS, the compiler comes with the Xcode Command Line Tools (`xcode-select --install`). On Ubuntu: `sudo apt-get install g++ make`.
 
 
 ## Software for visualization of final structures
@@ -37,11 +23,20 @@ The final structures from Chrom3D are saved in "cmm" format that can be visualiz
 Download Chrom3D source package here:
 https://github.com/Chrom3D/Chrom3D/releases/tag/v1.0.2
 
-Enter Chrom3D directory and compile the program by typing `make` in the terminal.
+Enter Chrom3D directory and compile the program by typing `make` in the terminal. This uses the default C++ compiler (`c++` or `g++`); another compiler can be chosen with, e.g., `make CXX=clang++`. By default, the Makefile compiles with the newest C++ standard your compiler supports (the code itself is C++11); choose one yourself with, e.g., `make CXXSTD=-std=c++11`. Other compiler options can be given in `CXXFLAGS` (default: `-O3`).
 
-The resulting Chrom3D binary should then be created for you in this folder. If you want `Chrom3D` available in your path, you can move the binary to somewhere available in your `$PATH`, for example `~/bin/`. 
+The resulting Chrom3D binary should then be created for you in this folder. If you want `Chrom3D` available in your path, you can move the binary to somewhere available in your `$PATH`, for example `~/bin/`.
 
 Errors?  Please report them under [Issues](https://github.com/CollasLab/Chrom3D/issues)
+
+### Reproducibility of results
+Chrom3D is written to give the same results for the same input, options and seed regardless of which compiler is used. To this end, the Makefile always compiles with `-ffp-contract=off`, which stops the compiler from merging multiplications and additions into fused multiply-add instructions on its own (compilers do this differently, depending on the processor and optimization level). On 64-bit ARM processors (e.g., Apple Silicon), Chrom3D uses fused multiply-add explicitly in some calculations, as the earlier versions did there.
+
+The code that replaces boost (used up to v1.0.2) is written to follow the calculations of the earlier versions.
+
+If you compile Chrom3D without the Makefile, keep the option `-ffp-contract=off`, otherwise the results can depend on the compiler.
+
+Results can differ between operating systems and processor types, for example because their math libraries compute functions like `sin` and `exp` slightly differently, and because fused multiply-add is used on 64-bit ARM processors but not on x86-64.
 
 
 ## Test the installation
@@ -94,7 +89,7 @@ The output should be as following:
 
 ![ToyGenomeModel](https://user-images.githubusercontent.com/5373069/97431004-f928a780-1919-11eb-9612-893ea38eed82.png)
 
-Note: The output structure may differ to a small degree due to different versions of random number generator
+Note: The output structure may differ slightly between operating systems and processor types (see "Reproducibility of results" above).
 
 ## Parameter information
 

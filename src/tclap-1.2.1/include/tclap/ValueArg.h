@@ -239,8 +239,9 @@ class ValueArg : public Arg
 private:
        /**
         * Prevent accidental copying
+        * (Chrom3D: declared as ValueArg, not ValueArg<T>, which C++20 does not allow for a constructor)
         */
-       ValueArg<T>(const ValueArg<T>& rhs);
+       ValueArg(const ValueArg<T>& rhs);
        ValueArg<T>& operator=(const ValueArg<T>& rhs);
 };
 
