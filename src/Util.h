@@ -68,16 +68,20 @@ namespace util {
 #endif
   }
 
-  double euclideanDistance(CoordinateVector, CoordinateVector);
-  CoordinateMatrix repeatVector(CoordinateVector, uint);
-  CoordinateVector normalizeVector(CoordinateVector);
-  CoordinateMatrix rotatePointsAroundArbitraryAxis(double, CoordinateVector, CoordinateVector, CoordinateMatrix);
+  double euclideanDistance(const CoordinateVector&, const CoordinateVector&);
+  CoordinateMatrix repeatVector(const CoordinateVector&, uint);
+  CoordinateVector normalizeVector(const CoordinateVector&);
+  CoordinateMatrix rotatePointsAroundArbitraryAxis(double, const CoordinateVector&, const CoordinateVector&, const CoordinateMatrix&);
   double unif_real(double, double, ENG&);
   int unif_int(uint, uint, ENG&);
-  bool coordClash(double, double, double, double, double, double, double, double);
-  bool coordClash(CoordinateVector, CoordinateVector, double, double);
-  bool coordClash(CoordinateVector, const CoordinateMatrix&, uint, double, const std::vector<double>&);
-  CoordinateMatrix createSelfAvoidingWalk(std::vector<double>, CoordinateVector, ENG& eng, uint maxIter=1000);
+  // Do beads at (x1,y1,z1) and (x2,y2,z2) with these radii clash? (In the header so that it can be inlined
+  // in the loops that call it most.)
+  inline bool coordClash(double x1, double y1, double z1, double x2, double y2, double z2, double radius1, double radius2) {
+    return (square(x1-x2) + square(y1-y2) + square(z1-z2)) < square(radius1+radius2)-PRECISIONCONST;
+  }
+  bool coordClash(const CoordinateVector&, const CoordinateVector&, double, double);
+  bool coordClash(const CoordinateVector&, const CoordinateMatrix&, uint, double, const std::vector<double>&);
+  CoordinateMatrix createSelfAvoidingWalk(const std::vector<double>&, const CoordinateVector&, ENG& eng, uint maxIter=1000);
   std::vector<std::string> &split(const std::string&, char, std::vector<std::string>&);
   std::vector<std::string> split(const std::string&, char);
   std::vector<double> &splitDbl(const std::string&, char, std::vector<double>&);

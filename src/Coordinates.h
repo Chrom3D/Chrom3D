@@ -10,14 +10,21 @@
 // used in earlier versions and provide only the operations Chrom3D needs (with the same names:
 // v(i), m(i,j), size1() = number of rows, size2() = number of columns).
 
+// A CoordinateVector holds at most 3 values (the coordinates of a point), in the object itself, so that
+// making one does not allocate memory.
 class CoordinateVector {
  public:
-  explicit CoordinateVector(std::size_t n=0) : values(n, 0.0) {}
+  explicit CoordinateVector(std::size_t n=0) : n(n) {
+    assert(n <= MAX_SIZE);
+    for(std::size_t i=0; i!=MAX_SIZE; i++) values[i] = 0.0;
+  }
   double& operator()(std::size_t i) { return values[i]; }
   double operator()(std::size_t i) const { return values[i]; }
-  std::size_t size() const { return values.size(); }
+  std::size_t size() const { return n; }
  private:
-  std::vector<double> values;
+  static const std::size_t MAX_SIZE = 3;
+  std::size_t n;
+  double values[MAX_SIZE];
 };
 
 class CoordinateMatrix {

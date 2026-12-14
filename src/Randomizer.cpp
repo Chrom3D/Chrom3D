@@ -29,7 +29,7 @@ Move CrankShaftRandomizer::randomize(Chromosome &chr, ENG &eng) {
   Move mov(chr);
   mov.start = r1+1; // We return the positions of the start and end of the 
   mov.stop = r2-1;  //  beads that have their coords altered (so, r1 and r2 are not included in crankshaft)
-  mov.mat = mat;
+  mov.mat = std::move(mat);
   return mov;
 }
 
@@ -49,7 +49,7 @@ Move TranslateRandomizer::randomize(Chromosome &chr, ENG &eng) {
   Move mov(chr);
   mov.start = 0;
   mov.stop = chr.size()-1;
-  mov.mat = mat;
+  mov.mat = std::move(mat);
   return mov;
 }
 
@@ -66,6 +66,7 @@ Move ArmWiggleRandomizer::randomize(Chromosome &chr, ENG &eng) {
   
   bool goRight = util::unif_int(0,1, eng);
   vector<double> radii;
+  radii.reserve(chr.size());
 
   BeadIterator beaditer;
   if(goRight) {
@@ -85,7 +86,7 @@ Move ArmWiggleRandomizer::randomize(Chromosome &chr, ENG &eng) {
   }
 
   CoordinateMatrix mat = util::createSelfAvoidingWalk(radii, origin, eng);
-  mov.mat = mat;
+  mov.mat = std::move(mat);
   return mov;
 }
 
@@ -105,7 +106,7 @@ Move ArmRotateRandomizer::randomize(Chromosome &chr, ENG &eng) {
     mov.start = 0;
     mov.stop = r1-1;
   }
-  mov.mat = mat;
+  mov.mat = std::move(mat);
   return mov;
 }
 
@@ -118,7 +119,7 @@ Move MicroCrankShaftRandomizer::randomize(Chromosome &chr, ENG &eng) {
   Move mov(chr);
   mov.start = r1+1; // We return the positions of the start and end of the 
   mov.stop = r2-1;  //  beads that have their coords altered (so, r1 and r2 are not included in crankshaft)
-  mov.mat = mat;
+  mov.mat = std::move(mat);
   return mov;
 }
 
@@ -130,7 +131,7 @@ Move RotationRandomizer::randomize(Chromosome &chr, ENG &eng) {
   Move mov(chr);
   mov.start = 0; // We return the positions of the start and end of the 
   mov.stop = chr.size()-1;  //  beads that have their coords altered (so, r1 and r2 are not included in crankshaft)
-  mov.mat = mat;
+  mov.mat = std::move(mat);
   return mov;
 
 

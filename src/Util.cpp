@@ -1,4 +1,5 @@
 #include "Util.h"
+#include "BeadGrid.h"
 
 using namespace std;
 namespace util {
@@ -21,12 +22,12 @@ static double norm_2(const CoordinateVector &vec) {
   return sqrt(t);
 }
 
-double euclideanDistance(CoordinateVector vec1, CoordinateVector vec2) {
+double euclideanDistance(const CoordinateVector &vec1, const CoordinateVector &vec2) {
   return norm_2(vec1-vec2);
 }
 
 
-CoordinateMatrix repeatVector(CoordinateVector vec, uint n) {  
+CoordinateMatrix repeatVector(const CoordinateVector &vec, uint n) {  
   CoordinateMatrix mat(n, vec.size());
   for (uint i = 0; i < n; i++) {
     mat(i,0) = vec(0);
@@ -36,12 +37,12 @@ CoordinateMatrix repeatVector(CoordinateVector vec, uint n) {
   return mat;
 }
 
-CoordinateVector normalizeVector(CoordinateVector vec) {
+CoordinateVector normalizeVector(const CoordinateVector &vec) {
   return vec / norm_2(vec);
 }
 
 
-CoordinateMatrix rotatePointsAroundArbitraryAxis(double theta, CoordinateVector startPoint, CoordinateVector endPoint, CoordinateMatrix mat) {
+CoordinateMatrix rotatePointsAroundArbitraryAxis(double theta, const CoordinateVector &startPoint, const CoordinateVector &endPoint, const CoordinateMatrix &mat) {
   CoordinateVector rU = normalizeVector(startPoint-endPoint); // Normalized rotation vector
 
   double S;
@@ -52,18 +53,18 @@ CoordinateMatrix rotatePointsAroundArbitraryAxis(double theta, CoordinateVector 
   double uy = rU(1);
   double uz = rU(2); 
 
-  CoordinateMatrix rotMat(3,3);
+  double rotMat[3][3];
   
   // In each entry the first product and the addition are done with mulAdd, see the top of this file:
-  rotMat(0,0) = mulAdd(t*ux, ux, C);       // t*ux*ux + C
-  rotMat(1,0) = mulAdd(t*ux, uy, S*uz);    // t*ux*uy + S*uz
-  rotMat(2,0) = mulAdd(t*ux, uz, -(S*uy)); // t*ux*uz - S*uy
-  rotMat(0,1) = mulAdd(t*ux, uy, -(S*uz)); // t*ux*uy - S*uz
-  rotMat(1,1) = mulAdd(t*uy, uy, C);       // t*uy*uy + C
-  rotMat(2,1) = mulAdd(t*uy, uz, S*ux);    // t*uy*uz + S*ux
-  rotMat(0,2) = mulAdd(t*ux, uz, S*uy);    // t*ux*uz + S*uy
-  rotMat(1,2) = mulAdd(t*uy, uz, -(S*ux)); // t*uy*uz - S*ux
-  rotMat(2,2) = mulAdd(t*uz, uz, C);       // t*uz*uz + C
+  rotMat[0][0] = mulAdd(t*ux, ux, C);       // t*ux*ux + C
+  rotMat[1][0] = mulAdd(t*ux, uy, S*uz);    // t*ux*uy + S*uz
+  rotMat[2][0] = mulAdd(t*ux, uz, -(S*uy)); // t*ux*uz - S*uy
+  rotMat[0][1] = mulAdd(t*ux, uy, -(S*uz)); // t*ux*uy - S*uz
+  rotMat[1][1] = mulAdd(t*uy, uy, C);       // t*uy*uy + C
+  rotMat[2][1] = mulAdd(t*uy, uz, S*ux);    // t*uy*uz + S*ux
+  rotMat[0][2] = mulAdd(t*ux, uz, S*uy);    // t*ux*uz + S*uy
+  rotMat[1][2] = mulAdd(t*uy, uz, -(S*ux)); // t*uy*uz - S*ux
+  rotMat[2][2] = mulAdd(t*uz, uz, C);       // t*uz*uz + C
 
 
   // Same calculation as the earlier ublas version, trans(prod(rotMat, trans(mat - startPoint))) + startPoint,
@@ -73,7 +74,7 @@ CoordinateMatrix rotatePointsAroundArbitraryAxis(double theta, CoordinateVector 
     for(uint i=0; i!=3; i++) {
       double rotated = 0; // row j of the rotated matrix at origo
       for(uint k=0; k!=3; k++) {
-        rotated = mulAdd(rotMat(i,k), mat(j,k) - startPoint(k), rotated); // rotated += rotMat(i,k) * (mat(j,k) - startPoint(k))
+        rotated = mulAdd(rotMat[i][k], mat(j,k) - startPoint(k), rotated); // rotated += rotMat(i,k) * (mat(j,k) - startPoint(k))
       }
       res(j,i) = rotated + startPoint(i); // rotated matrix transformed back to original coordinate system
     }
@@ -117,21 +118,14 @@ int unif_int(uint min, uint max, ENG &eng) {
   }
 }
 
-bool coordClash(double x1, double y1, double z1, double x2, double y2, double z2, double radius1, double radius2) {
-  /*cout.precision(16);
-  cout << "Is " <<  (pow(x1-x2,2) + pow(y1-y2,2) + pow(z1-z2,2)) << " < " << pow(radius1+radius2,2) << endl;
-  cout << ((pow(x1-x2,2) + pow(y1-y2,2) + pow(z1-z2,2)) < pow(radius1+radius2,2))  << endl;*/
-  return (square(x1-x2) + square(y1-y2) + square(z1-z2)) < square(radius1+radius2)-PRECISIONCONST;
-}
-
-bool coordClash(CoordinateVector vec1, CoordinateVector vec2, double radius1, double radius2) {
+bool coordClash(const CoordinateVector &vec1, const CoordinateVector &vec2, double radius1, double radius2) {
   return coordClash(vec1(0), vec1(1), vec1(2), vec2(0), vec2(1), vec2(2), radius1,radius2); 
 }
   
   
 // Does the bead at vec clash with any of the first nRows beads in mat? (Replaces passing a
 // ublas::project of the first rows.)
-bool coordClash(CoordinateVector vec, const CoordinateMatrix &mat, uint nRows, double radius, const vector<double> &radii) {
+bool coordClash(const CoordinateVector &vec, const CoordinateMatrix &mat, uint nRows, double radius, const vector<double> &radii) {
   for(uint i=0; i!=nRows; i++) {
 
     if(coordClash(vec(0), vec(1), vec(2), mat(i,0), mat(i,1), mat(i,2), radius, radii[i])) {
@@ -149,13 +143,36 @@ __attribute__((noinline)) static double sinNotMerged(double x) { return sin(x); 
 __attribute__((noinline)) static double cosNotMerged(double x) { return cos(x); }
 #endif
 
-CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector origin, ENG& eng, uint maxIter) {
+// Each new bead of the walk is compared with the beads placed so far. In long walks, these are kept in a
+// spatial grid (see BeadGrid.h) and the new bead is compared only with the beads near it, with the same
+// test (beads farther away cannot clash), so the walk is the same as when comparing with all beads.
+// Going through all placed beads in order is faster for walks of up to about 250 beads (setting up the
+// grid and finding the cells costs more than it saves); for longer walks the grid is much faster, e.g.
+// 2.6 times with chromosomes of 1000 beads and 5 times with 2000 beads.
+static const uint MIN_WALK_FOR_GRID = 256;
+
+CoordinateMatrix createSelfAvoidingWalk(const vector<double> &radii, const CoordinateVector &origin, ENG& eng, uint maxIter) {
   assert(radii.size() > 0);
   double prevRadius=radii[0];
   CoordinateVector prevCoords = origin;
   CoordinateMatrix newCoords(radii.size(), 3); newCoords(0,0) = origin(0);   newCoords(0,1) = origin(1); newCoords(0,2) = origin(2);
   uint j;
-  
+
+  // Two beads can only clash when they are closer than the sum of their radii. (The grid cannot be used
+  // with an infinite radius: reset returns false.)
+  static BeadGrid grid; // kept from call to call to reuse its memory
+  const bool useGrid = radii.size() >= MIN_WALK_FOR_GRID and grid.reset(radii, 0);
+  if(useGrid) {
+    grid.addBead(origin(0), origin(1), origin(2), radii[0], 0, 0);
+  }
+  // The beads placed so far are also kept in three separate arrays of x, y and z, so that without the grid
+  // the compiler can compare a new bead with several of them at once (see below). (Filled in with the grid
+  // too, which costs little: leaving them out then made a whole-genome run about 3% slower, for no clear
+  // reason.)
+  static vector<double> placedX, placedY, placedZ; // kept from call to call to reuse their memory
+  placedX.resize(radii.size()); placedY.resize(radii.size()); placedZ.resize(radii.size());
+  placedX[0] = origin(0); placedY[0] = origin(1); placedZ[0] = origin(2);
+
   for(uint i=1; i!=radii.size(); i++) {
     double R = radii[i] + prevRadius;
     assert(R != 0);
@@ -176,18 +193,44 @@ CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector o
       double sinTheta = sin(theta);
       double cosTheta = cos(theta);
 #endif
-      x = sqrt(square(R) - square(z)) * cosTheta; // OBS: Speed up by doing sqrt only once??
-      y = sqrt(square(R) - square(z)) * sinTheta; // Archimedes method (see http://tinyurl.com/nquq2d9)
+      double rho = sqrt(square(R) - square(z)); // (computed once; the same value both times as before)
+      x = rho * cosTheta;
+      y = rho * sinTheta; // Archimedes method (see http://tinyurl.com/nquq2d9)
 
       x += prevCoords(0);
       y += prevCoords(1);
       z += prevCoords(2);
 
-      CoordinateVector proposedCoords(3); proposedCoords(0) = x; proposedCoords(1) = y; proposedCoords(2) = z;
-
       cout.precision(15);
 
-      if(not coordClash(proposedCoords, newCoords, i, radii[i], radii)) { // compare with the i beads placed so far
+      // Compare with the i beads placed so far:
+      bool clash = false;
+      if(useGrid) {
+        if(std::isfinite(x) and std::isfinite(y) and std::isfinite(z) and std::isfinite(radii[i])) { // (otherwise it can never clash)
+          const double radius = radii[i];
+          clash = grid.forEachCandidate(x, y, z, radius, [&](const BeadGrid::Entry &b) {
+            return coordClash(x, y, z, b.x, b.y, b.z, radius, b.radius);
+          });
+        }
+      }
+      else {
+        // The newest beads first, since a new bead most often clashes with the beads placed just before
+        // it. They are compared in blocks of 8, each block in full, so that the comparisons in a block can
+        // run side by side. Whether any bead clashes does not depend on the order of the comparisons.
+        const double radius = radii[i];
+        const double *px = placedX.data(), *py = placedY.data(), *pz = placedZ.data(), *pr = radii.data();
+        uint k = i;
+        while(k != 0 and not clash) {
+          const uint first = k >= 8 ? k - 8 : 0;
+          bool any = false;
+          for(uint m = first; m != k; m++) {
+            any |= coordClash(x, y, z, px[m], py[m], pz[m], radius, pr[m]);
+          }
+          clash = any;
+          k = first;
+        }
+      }
+      if(not clash) {
 	       break;
       }
     }
@@ -202,7 +245,11 @@ CoordinateMatrix createSelfAvoidingWalk(vector<double> radii, CoordinateVector o
     prevRadius = radii[i];
     newCoords(i,0) = x;
     newCoords(i,1) = y;
-    newCoords(i,2) = z;    
+    newCoords(i,2) = z;
+    placedX[i] = x; placedY[i] = y; placedZ[i] = z;
+    if(useGrid) {
+      grid.addBead(x, y, z, radii[i], 0, i);
+    }
   }
   return newCoords;
 }

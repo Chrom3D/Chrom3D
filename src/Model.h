@@ -7,6 +7,7 @@
 #include "Constraint.h"
 #include "Randomizer.h"
 #include "Util.h"
+#include "BeadGrid.h"
 
 #include <algorithm>
 #include <string>
@@ -49,6 +50,7 @@ class Model {
   void removeAllRandomizers();
   double getPartialLossScore(Chromosome&, uint, uint);
   Move proposeMove(uint maxAttempts=1);
+  bool tryProposeMove(std::unique_ptr<Move>&, uint maxAttempts=1);
   ENG randEngine;
 
   Move accept(Move& mov); 
@@ -95,12 +97,30 @@ class Model {
   void updateBeadMap();
   void addConstraint(Constraint);
   std::vector<double> calculateScorePerConstraint(Chromosome&, uint, uint);
+
+  // For getPartialLossScore and calculateScorePerConstraint (see Model.cpp): constraintLists[c][i] points
+  // to constraints[ID of bead i of chromosome c], so that the map is not searched by bead ID at every step.
+  std::vector<std::vector<std::vector<Constraint>*> > constraintLists;
+  bool beadIdsUnique;
+  int moveChromosomeIndex(Chromosome&);
+  std::vector<Constraint>& constraintsOfBead(Chromosome&, int, uint);
+  bool bothBeadsInMove(Constraint&, Chromosome&, int, uint, uint, const Bead*, const Bead*);
+  int chromosomeIndex(Chromosome&);
+
+  // For isClashing (see Model.cpp): all beads in a spatial grid, which numbers the beads of chromosome
+  // c from chromosomeOffsets[c] on.
+  BeadGrid grid;
+  bool gridValid;   // false: the grid has to be made (again) before it is used
+  bool gridUsable;  // false: isClashing compares with all beads (isClashingAllBeads)
+  std::vector<uint> chromosomeOffsets;
+  void updateGrid();
+  bool isClashingAllBeads(Move&, bool onlyIntra);
   Bead centerBead;
   bool interactionSpecifiedSymmetricly(std::vector<std::pair<std::string,std::string> > &interactionVector);
   bool interactionWeightsSpecifiedSymmetricly(std::map<idPair,double> &interactionWithWeight);
 
 };
-uint weightedSamplePos(std::vector<double>, ENG&);
+uint weightedSamplePos(const std::vector<double>&, ENG&);
 
 
 #endif

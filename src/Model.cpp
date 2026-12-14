@@ -3,6 +3,8 @@
 #include <assert.h>
 #include <typeinfo>
 #include <stdexcept>
+#include <set>
+#include <functional>
 
 
 using namespace std;
@@ -13,6 +15,9 @@ Model::Model(string modelName, uint seed /*=1234*/) {
   randEngine.seed(seed);
   centerBead.setCoordinates(0,0,0);
   hasNucleus=false;
+  beadIdsUnique=false;
+  gridValid=false;
+  gridUsable=false;
 
 }
 vector<Chromosome>::iterator Model::begin() {
@@ -40,9 +45,19 @@ void Model::updateBeadMap() {
 void Model::addChromosome(Chromosome chr) {
   assert ( find(chromosomes.begin(), chromosomes.end(), chr) == chromosomes.end() ); // Chromosomes must be unique
   // Assert that all Bead IDS ARE UNIQUE HERE AND NOT FOUND ON ANY CHR HERE
-  chromosomes.push_back(chr);  
+  chromosomes.push_back(chr);
   this->updateBeadMap();
+  gridValid = false;
   //hasUpdatedHashMap = false;
+}
+
+// Index of chr in the model, or -1 if chr is not one of the model's chromosomes.
+int Model::chromosomeIndex(Chromosome &chr) {
+  std::less<const Chromosome*> before;
+  if(chromosomes.empty() or before(&chr, &chromosomes.front()) or before(&chromosomes.back(), &chr)) {
+    return -1;
+  }
+  return &chr - &chromosomes.front();
 }
 
 void Model::addConstraint(Constraint constraint) {
@@ -237,14 +252,79 @@ double Model::getLossScore(ConstraintType ctype) {
 
 
 
+// getPartialLossScore and calculateScorePerConstraint go through the constraints of the beads
+// startPos..endPos of a chromosome (the beads of a move) and need to know, for each constraint, whether
+// both of its beads are in the move. Earlier versions looked up constraints[bead ID] for every bead and
+// searched the beads of the move for each constraint's beads by ID (comparing strings), which took most
+// of the run time. The functions below give the same constraints, in the same order, and the same
+// answers, faster:
+// - constraintsOfBead uses constraintLists, which points to constraints[bead ID] of every bead. The
+//   vectors in the map stay where they are (elements of a std::map do not move), also when constraints
+//   are added or switched on and off, so the pointers only need to be made again when chromosomes or
+//   beads are added.
+// - bothBeadsInMove checks whether the constraint's second bead lies in memory between the first and the
+//   last bead of the move. (Its first bead is always in the move: a constraint is stored under the ID of
+//   its first bead.) That is the same as searching by ID when every bead ID is unique and differs from
+//   that of centerBead ("NA"). If not, or if chr is not one of the model's chromosomes, the beads are
+//   searched by ID as before.
+
+// Index of chr in the model if the faster way can be used for a move of chr, otherwise -1.
+int Model::moveChromosomeIndex(Chromosome &chr) {
+  int c = chromosomeIndex(chr);
+  if(c < 0) {
+    return -1;
+  }
+  if(constraintLists.size() != chromosomes.size() or constraintLists[c].size() != chr.size()) {
+    // Make constraintLists (again). This adds an empty vector to constraints for each bead without
+    // constraints, as constraints[bead ID] did before; empty vectors add nothing to any score.
+    constraintLists.clear();
+    set<string> ids;
+    ids.insert(centerBead.getID());
+    beadIdsUnique = true;
+    for(vector<Chromosome>::iterator chriter = chromosomes.begin(); chriter != chromosomes.end(); chriter++) {
+      vector<vector<Constraint>*> lists;
+      for(BeadIterator beaditer = chriter->begin(); beaditer != chriter->end(); beaditer++) {
+        lists.push_back(&constraints[beaditer->getID()]);
+        if(not ids.insert(beaditer->getID()).second) {
+          beadIdsUnique = false;
+        }
+      }
+      constraintLists.push_back(lists);
+    }
+  }
+  return beadIdsUnique ? c : -1;
+}
+
+// The constraints of bead pos of chr. chrIndex is the result of moveChromosomeIndex(chr).
+vector<Constraint>& Model::constraintsOfBead(Chromosome &chr, int chrIndex, uint pos) {
+  if(chrIndex < 0) {
+    return constraints[chr[pos].getID()];
+  }
+  return *constraintLists[chrIndex][pos];
+}
+
+// Are both beads of constraint c (a constraint of a bead in the move) among the beads startPos..endPos
+// of chr? chrIndex is the result of moveChromosomeIndex(chr), first and last are &chr[startPos] and
+// &chr[endPos].
+bool Model::bothBeadsInMove(Constraint &c, Chromosome &chr, int chrIndex, uint startPos, uint endPos, const Bead *first, const Bead *last) {
+  if(chrIndex < 0) {
+    return (find(chr.begin()+startPos, chr.begin()+endPos+1, *(c.bead1)) != chr.begin()+endPos+1) and (find(chr.begin()+startPos, chr.begin()+endPos+1, *(c.bead2)) != chr.begin()+endPos+1);
+  }
+  std::less<const Bead*> before;
+  return not before(c.bead2, first) and not before(last, c.bead2);
+}
+
 double Model::getPartialLossScore(Chromosome &chr, uint startPos, uint endPos) {
-  BeadIterator it;
   vector<Constraint>::iterator it2;
   double res = 0;
-  for(it = chr.begin() + startPos; it != chr.begin() + endPos+1; it++) {
-    for(it2 = constraints[it->getID()].begin(); it2 != constraints[it->getID()].end(); it2++) {
+  int chrIndex = moveChromosomeIndex(chr);
+  const Bead *first = &chr[startPos];
+  const Bead *last = &chr[endPos];
+  for(uint pos = startPos; pos != endPos+1; pos++) {
+    vector<Constraint> &beadConstraints = constraintsOfBead(chr, chrIndex, pos);
+    for(it2 = beadConstraints.begin(); it2 != beadConstraints.end(); it2++) {
       // Within a local evaluation of the loss score, any pair of beads with interactions between them (inside the move), will be counted twice. Therefore, we need to divide (by 2) the loss-score of each constraint belonging to such  pairs. (Note that e.g. Nucleus constraints will never be down-weighted like this, since the centerBead is never inside the local move, and that is the intended behavior, since there is only one of those):
-      if ((find(chr.begin()+startPos, chr.begin()+endPos+1, *(it2->bead1)) != chr.begin()+endPos+1) and (find(chr.begin()+startPos, chr.begin()+endPos+1, *(it2->bead2)) != chr.begin()+endPos+1) ) {
+      if (bothBeadsInMove(*it2, chr, chrIndex, startPos, endPos, first, last)) {
 	res += it2->eval() / 2;
       }
       else {
@@ -268,7 +348,10 @@ void Model::removeAllRandomizers() {
 }
 
 
-Move Model::proposeMove(uint maxAttempts/*=10000*/) {
+// Proposes a move without clashes and puts it in result. Returns false if none was found in maxAttempts
+// attempts. (proposeMove throws util::MoveException then. That was used at every step, but throwing
+// takes much longer than proposing a move, and many proposed moves clash.)
+bool Model::tryProposeMove(std::unique_ptr<Move> &result, uint maxAttempts/*=1*/) {
   assert(this->randomizers.size() > 0);
   uint iRand = weightedSamplePos(randomizerWeights, randEngine);
   uint iChr = util::unif_int(0, chromosomes.size()-1, randEngine);
@@ -277,18 +360,107 @@ Move Model::proposeMove(uint maxAttempts/*=10000*/) {
     if(mov.mat.size1()!=0) {
       mov.validate();
       if (not isClashing(mov)) {
-        return mov;
+        result.reset(new Move(std::move(mov)));
+        return true;
       }
     }
   }
-  throw util::MoveException();
+  return false;
+}
 
+Move Model::proposeMove(uint maxAttempts/*=1*/) {
+  std::unique_ptr<Move> mov;
+  if(not tryProposeMove(mov, maxAttempts)) {
+    throw util::MoveException();
+  }
+  return *mov;
 }
 
 
-bool Model::isClashing(Move &mov, bool onlyIntra /*=false*/) { //
+// isClashing: does the move make a bead clash with another bead? A moved bead is compared with the beads
+// of its chromosome outside the move ("intrachromosomal") and, unless onlyIntra, with all beads of the
+// other chromosomes ("interchromosomal", with the other bead's radius reduced by 1e-8). Earlier versions
+// compared each moved bead with all these beads (isClashingAllBeads, still used when the grid cannot be
+// used). Now the grid (see BeadGrid.h) gives the beads near each moved bead, and only those are compared,
+// in the same way. Beads that are not near cannot clash, so the answer is the same.
+//
+// The grid is made from the coordinates of the beads when it is first needed and then follows the moves
+// accepted with Model::accept. It is made again after chromosomes are added or bead sizes are rescaled.
+// Coordinates of the model's beads must not be changed in other ways while the model is used.
+void Model::updateGrid() {
+  gridValid = true;
+  vector<double> radii;
+  set<string> names;
+  bool namesUnique = true;
+  vector<Chromosome>::iterator chriter;
+  BeadIterator beaditer;
+  for(chriter = chromosomes.begin(); chriter != chromosomes.end(); chriter++) {
+    if(not names.insert(chriter->getName()).second) {
+      namesUnique = false;
+    }
+    for(beaditer = chriter->begin(); beaditer != chriter->end(); beaditer++) {
+      radii.push_back(beaditer->getRadius());
+    }
+  }
+  // The interchromosomal test skips the chromosomes with the same name as the moved one; with unique names
+  // that is just the moved chromosome. Two beads can only clash when they are closer than the sum of their
+  // radii, plus 1e-8 (the interchromosomal test reduces a radius by that). The grid cannot be used with an
+  // infinite radius (reset returns false).
+  gridUsable = namesUnique and grid.reset(radii, 0.00000001);
+  if(not gridUsable) {
+    return;
+  }
+  chromosomeOffsets.clear();
+  for(uint c=0; c!=chromosomes.size(); c++) {
+    chromosomeOffsets.push_back(grid.numberOfBeads());
+    for(uint pos=0; pos!=chromosomes[c].size(); pos++) {
+      Bead &b = chromosomes[c][pos];
+      grid.addBead(b.getX(), b.getY(), b.getZ(), b.getRadius(), c, pos);
+    }
+  }
+}
 
-  vector<Chromosome>::iterator chriter;  
+bool Model::isClashing(Move &mov, bool onlyIntra /*=false*/) {
+  if(not gridValid) {
+    updateGrid();
+  }
+  const int c = chromosomeIndex(mov.chr);
+  if(c < 0 or not gridUsable) {
+    return isClashingAllBeads(mov, onlyIntra);
+  }
+  const uint start = mov.start;
+  const uint stop = mov.stop;
+  uint movSize = (mov.stop-mov.start)+1;
+  for(uint i=0; i!=movSize; i++) {
+    const double moveX=mov.mat(i,0);
+    const double moveY=mov.mat(i,1);
+    const double moveZ=mov.mat(i,2);
+    const double moveRadius=mov.chr[mov.start+i].getRadius();
+    if(not (std::isfinite(moveX) and std::isfinite(moveY) and std::isfinite(moveZ) and std::isfinite(moveRadius))) {
+      continue; // can never clash: every comparison in util::coordClash is false
+    }
+    bool clash = grid.forEachCandidate(moveX, moveY, moveZ, moveRadius, [&](const BeadGrid::Entry &b) {
+      if(b.chromosome == c) {
+        if(b.pos >= start and b.pos <= stop) {
+          return false; // a bead of the move itself
+        }
+        return util::coordClash(b.x, b.y, b.z, moveX, moveY, moveZ, b.radius, moveRadius); // intrachromosomal
+      }
+      if(onlyIntra) {
+        return false;
+      }
+      return util::coordClash(b.x, b.y, b.z, moveX, moveY, moveZ, b.radius-0.00000001, moveRadius); // interchromosomal
+    });
+    if(clash) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool Model::isClashingAllBeads(Move &mov, bool onlyIntra) {
+
+  vector<Chromosome>::iterator chriter;
   BeadIterator beaditer;
 
   uint movSize = (mov.stop-mov.start)+1;
@@ -362,12 +534,14 @@ bool Model::detectClash(){
   return false; 
 }
 
-uint weightedSamplePos(std::vector<double> weights, ENG &eng) {  
-  std::vector<double> cumSumWeights(0, weights.size());
-  double weightSum = accumulate(weights.begin(), weights.end(), 0);
-  partial_sum(weights.begin(), weights.end(), weights.begin());
+// (weights is no longer copied at every call: the cumulative sums go to a vector that is kept.)
+uint weightedSamplePos(const std::vector<double> &weights, ENG &eng) {  
+  static std::vector<double> cumSumWeights;
+  double weightSum = accumulate(weights.begin(), weights.end(), 0); // (adds up as int, as before)
+  cumSumWeights.resize(weights.size());
+  partial_sum(weights.begin(), weights.end(), cumSumWeights.begin());
   double rnd = util::unif_real(0.0,weightSum, eng);
-  uint pos = std::lower_bound(weights.begin(), weights.end(), rnd) - weights.begin();
+  uint pos = std::lower_bound(cumSumWeights.begin(), cumSumWeights.end(), rnd) - cumSumWeights.begin();
   return pos;
 }
 
@@ -380,6 +554,7 @@ Move Model::accept(Move &mov) { // Accepts the coordinates of mov, returns the c
   
   uint movSize = (mov.stop-mov.start)+1;
   CoordinateMatrix oldMat(movSize,3);
+  const int c = (gridValid and gridUsable) ? chromosomeIndex(mov.chr) : -1; // the grid follows the move
   for(uint i=0; i!=movSize; i++) {
     // Store old coordinates:
     oldMat(i,0) = mov.chr[mov.start+i].getX();
@@ -387,8 +562,11 @@ Move Model::accept(Move &mov) { // Accepts the coordinates of mov, returns the c
     oldMat(i,2) = mov.chr[mov.start+i].getZ();
     // Set new coordinates:
     mov.chr[mov.start+i].setCoordinates(mov.mat(i,0), mov.mat(i,1), mov.mat(i,2));
+    if(c >= 0) {
+      grid.moveBead(chromosomeOffsets[c] + mov.start + i, mov.mat(i,0), mov.mat(i,1), mov.mat(i,2));
+    }
   }
-  oldStructure.mat = oldMat;
+  oldStructure.mat = std::move(oldMat);
   
   return oldStructure;
 }
@@ -480,6 +658,7 @@ void Model::readGtrack(string filename, bool scaleBeadSizes/*=false*/, double nu
   vector<string> centerIds;
   vector<string> radialIds;
   vector<pair<string,string> > interactionIds;
+  set<pair<string,string> > interactionIdSet; // the same pairs as in interactionIds, to find them fast
   vector<pair<string,string> > interactionDistanceIds;
   vector<pair<string,string> > interactionLowerDistanceIds;
   vector<pair<string,string> > interactionUpperDistanceIds;
@@ -589,7 +768,7 @@ void Model::readGtrack(string filename, bool scaleBeadSizes/*=false*/, double nu
             throw std::logic_error(error_line + "Same beadId found in the edge column, please check the edge column of the above line");
           }
  
-          if(find(interactionIds.begin(), interactionIds.end(), idPair1) == interactionIds.end())  {
+          if(interactionIdSet.insert(idPair1).second)  { // (not in interactionIds yet)
             interactionIds.push_back(idPair1); // idPair2 should not be added here, since addConstraint will add both pairs automatically
           }
         }
@@ -606,7 +785,7 @@ void Model::readGtrack(string filename, bool scaleBeadSizes/*=false*/, double nu
          
           if(edgeInfoAll.find(".") == 0){//No weighting on edges: treat like ordinary interaction
             
-            if(find(interactionIds.begin(), interactionIds.end(), idPair1) == interactionIds.end())  {
+            if(interactionIdSet.insert(idPair1).second)  { // (not in interactionIds yet)
               interactionIds.push_back(idPair1); // idPair2 should not be added here, since addConstraint will add both pairs automatically
             }
           }
@@ -660,6 +839,7 @@ void Model::readGtrack(string filename, bool scaleBeadSizes/*=false*/, double nu
                 throw std::logic_error(error_line + "Weight should be above 0");
               }
 	      interactionIds.push_back(idPair1);
+	      interactionIdSet.insert(idPair1);
 	      weightInfo[idPair1] = edgeInfoDetail[0];	      
 	    }
 	    else {
@@ -865,7 +1045,7 @@ void Model::resetAllChromosomes(uint maxAttempts /*=1000*/) { //, bool updateCla
       CoordinateMatrix mat = util::createSelfAvoidingWalk(radii, origin, randEngine);
       
       if(mat.size1()!=0){
-        mov.mat = mat;
+        mov.mat = std::move(mat);
         mov.validate();
         if (not isClashing(mov)) {
 	  //cerr << "# " << chriter->getName() << " done!" << endl;
@@ -916,12 +1096,15 @@ void Model::addCenterConstraints(double springConstant /*=1*/) {
 std::vector<double> Model::calculateScorePerConstraint(Chromosome& chr, uint startPos, uint endPos){
   
   std::vector<double> myScore(C_T_COUNT,0.0);
-  
-  BeadIterator it;
+
   vector<Constraint>::iterator it2;
-  for(it = chr.begin() + startPos; it != chr.begin() + endPos+1; it++) {
-    for(it2 = constraints[it->getID()].begin(); it2 != constraints[it->getID()].end(); it2++) {
-      if ((find(chr.begin()+startPos, chr.begin()+endPos+1, *(it2->bead1)) != chr.begin()+endPos+1) and (find(chr.begin()+startPos, chr.begin()+endPos+1, *(it2->bead2)) != chr.begin()+endPos+1) ) {
+  int chrIndex = moveChromosomeIndex(chr);
+  const Bead *first = &chr[startPos];
+  const Bead *last = &chr[endPos];
+  for(uint pos = startPos; pos != endPos+1; pos++) {
+    vector<Constraint> &beadConstraints = constraintsOfBead(chr, chrIndex, pos);
+    for(it2 = beadConstraints.begin(); it2 != beadConstraints.end(); it2++) {
+      if (bothBeadsInMove(*it2, chr, chrIndex, startPos, endPos, first, last)) {
         myScore[it2->getConstraintTypeID()] += it2->eval()/2;
       }
       else {
@@ -962,6 +1145,7 @@ void Model::rescaleBeadSizes(double occupancyFactor) {
   vector<Chromosome>::iterator chriter;
   BeadIterator beaditer;
   double genomeLength = this->getTotalGenomeLength();
+  gridValid = false; // the radii change
   for(chriter = chromosomes.begin(); chriter != chromosomes.end(); chriter++) {
     for(beaditer=chriter->begin(); beaditer!=chriter->end(); beaditer++) {
       double newRadius = pow((occupancyFactor * (beaditer->getBpSpan()) / (genomeLength)),1/3.0) * (this->nucleusRadius);
@@ -977,25 +1161,22 @@ double Model::getNuclearOccupancy() {
 }
 
 
+// Is every interaction given exactly twice (in either direction)? Each pair is counted in a map, instead
+// of counting each pair in the whole vector as before (which took most of the time to read large GTrack files).
 bool Model::interactionSpecifiedSymmetricly(std::vector<std::pair<std::string,std::string> > &interactionVector) {
-  std::vector<std::pair<std::string,std::string> > tmpVec;
-  string left,right;
+  std::map<std::pair<std::string,std::string>, int> counts;
   for(std::vector<std::pair<std::string,std::string> >::iterator it = interactionVector.begin(); it != interactionVector.end(); it++) {
     if(it->first < it->second) {
-      tmpVec.push_back(*it);     
+      counts[*it]++;
     }
     else {
-      left = it->first;
-      right = it->second;
-      tmpVec.push_back(make_pair(right,left));
+      counts[make_pair(it->second, it->first)]++;
     }
   }
-  int num_interactions;
-  for(std::vector<std::pair<std::string,std::string> >::iterator it = tmpVec.begin(); it != tmpVec.end(); it++) {    
-      num_interactions = std::count(tmpVec.begin(), tmpVec.end(), *it);
-      if (num_interactions != 2) {
-	return false;
-      }
+  for(std::map<std::pair<std::string,std::string>, int>::iterator it = counts.begin(); it != counts.end(); it++) {
+    if (it->second != 2) {
+      return false;
+    }
   }
   return true;
 }

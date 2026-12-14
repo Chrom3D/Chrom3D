@@ -22,7 +22,13 @@ class Constraint {
   double lower;
   double upper;
   double distance;
-  double eval();
+  double eval() { // (in the header so that it can be inlined)
+    double beadDist=(*bead1) - (*bead2);
+    if(beadDist > this->lower and beadDist < this->upper) {
+      return this->k * util::square(beadDist - this->distance);
+    }
+    return 0;
+  }
   std::string getConstraintType();
   int getConstraintTypeID();
 };

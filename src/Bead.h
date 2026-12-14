@@ -13,10 +13,12 @@ class Bead {
   Bead();
   void setCoordinates(double, double, double);  
   void setColor(float, float, float);
-  double getX();
-  double getY();
-  double getZ();
-  double getRadius();
+  // (getX, getY, getZ, getRadius and operator- are defined below, in the header, so that they can be
+  // inlined where they are used most.)
+  double getX() { return x; }
+  double getY() { return y; }
+  double getZ() { return z; }
+  double getRadius() { return radius; }
   uint getBpSpan();
   std::string getID();
   bool hasCoordinates();
@@ -45,5 +47,10 @@ class Bead {
 };
 
 bool beadClash(Bead&, Bead&);
+
+// The distance between two beads.
+inline double operator-(const Bead& b1, const Bead& b2) {
+  return sqrt(util::square(b1.x-b2.x) + util::square(b1.y-b2.y) + util::square(b1.z-b2.z));
+}
 
 #endif
